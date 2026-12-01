@@ -6,6 +6,7 @@ import {
   type AiImageAttachment,
 } from "@shared/ai/aiImages";
 import { toast } from "@/hooks/ui/use-toast";
+import { useLatestRequest } from "@/hooks/ui/useLatestRequest";
 import { randomHex } from "@/utils/system/randomId";
 import { subscribeAiStream } from "./subscribeAiStream";
 
@@ -73,7 +74,7 @@ export function useAiAssistant(options?: UseAiAssistantOptions) {
   }, [activeSkillId]);
 
   const activeChatSessionIdRef = useRef<string | null>(null);
-  const historyRequestRef = useRef(0);
+  const historyRequest = useLatestRequest();
   const creatingSessionRef = useRef(false);
   const activeSessionRef = useRef<{
     sessionId: string;
@@ -115,10 +116,10 @@ export function useAiAssistant(options?: UseAiAssistantOptions) {
     const sessionId = activeChatSessionIdRef.current;
     if (!sessionId) return;
     if (activeSessionRef.current) return;
-    const requestId = ++historyRequestRef.current;
+    const token = historyRequest.begin();
     try {
       const history = await window.electron.getAiChatSessionHistory(sessionId);
-      if (requestId !== historyRequestRef.current) return;
+      if (!historyRequest.isCurrent(token)) return;
       if (activeChatSessionIdRef.current !== sessionId) return;
       setChatMessages(history.map((m) => ({ ...m, blocks: m.blocks })));
     } catch (err) {
@@ -198,7 +199,7 @@ export function useAiAssistant(options?: UseAiAssistantOptions) {
     if (creatingSessionRef.current) return null;
     creatingSessionRef.current = true;
     setIsCreatingSession(true);
-    const requestId = ++historyRequestRef.current;
+    const token = historyRequest.begin();
     activeChatSessionIdRef.current = null;
     setActiveChatSession(null);
     setChatHistoryLoading(false);
@@ -206,7 +207,7 @@ export function useAiAssistant(options?: UseAiAssistantOptions) {
 
     try {
       const session = await window.electron.createAiChatSession();
-      if (requestId !== historyRequestRef.current) {
+      if (!historyRequest.isCurrent(token)) {
         void loadChatSessions();
         return null;
       }
@@ -422,7 +423,7 @@ export function useAiAssistant(options?: UseAiAssistantOptions) {
   }, [createChatSession, handleCancelAiMessage]);
 
   const handleOpenChatSession = useCallback(async (session: AiChatSession) => {
-    const requestId = ++historyRequestRef.current;
+    const token = historyRequest.begin();
     handleCancelAiMessage();
     activeChatSessionIdRef.current = session.id;
     setActiveChatSession(session);
@@ -435,7 +436,7 @@ export function useAiAssistant(options?: UseAiAssistantOptions) {
     try {
       const history = await window.electron.getAiChatSessionHistory(session.id);
       if (
-        requestId === historyRequestRef.current &&
+        historyRequest.isCurrent(token) &&
         activeChatSessionIdRef.current === session.id
       ) {
         setChatMessages(
@@ -448,14 +449,14 @@ export function useAiAssistant(options?: UseAiAssistantOptions) {
     } catch (err) {
       console.error("加载AI对话历史失败", err);
     } finally {
-      if (requestId === historyRequestRef.current) {
+      if (historyRequest.isCurrent(token)) {
         setChatHistoryLoading(false);
       }
     }
   }, [handleCancelAiMessage]);
 
   const handleShowSessions = useCallback(() => {
-    historyRequestRef.current += 1;
+    historyRequest.invalidate();
     handleCancelAiMessage();
     activeChatSessionIdRef.current = null;
     setActiveChatSession(null);
@@ -516,10 +517,10 @@ export function useAiAssistant(options?: UseAiAssistantOptions) {
       if (activeChatSessionIdRef.current !== sessionId) return;
       if (activeSessionRef.current) return;
 
-      const requestId = ++historyRequestRef.current;
+      const token = historyRequest.begin();
       try {
         const history = await window.electron.getAiChatSessionHistory(sessionId);
-        if (requestId !== historyRequestRef.current) return;
+        if (!historyRequest.isCurrent(token)) return;
         if (activeChatSessionIdRef.current !== sessionId) return;
         setChatMessages(history.map((m) => ({ ...m, blocks: m.blocks })));
       } catch (err) {

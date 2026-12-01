@@ -1,4 +1,5 @@
 import React, { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from "react";
+import { useLatestRequest } from "@/hooks/ui/useLatestRequest";
 import { useEditor, useEditorState, EditorContent, Editor } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import TaskList from "@tiptap/extension-task-list";
@@ -301,16 +302,16 @@ const RichTextEditor = forwardRef<NoteEditorHandle, RichTextEditorProps>(functio
   editorRef.current = editor;
   const relPath = file?.relPath ?? null;
 
-  const loadSeqRef = useRef(0);
+  const loadRequest = useLatestRequest();
 
   const loadIntoEditor = useCallback(
     async (target: string, force: boolean) => {
       if (!dirPath || !editor) return;
       const key = `${dirPath}\u0000${target}`;
       if (!force && loadedRelRef.current === key) return;
-      const seq = ++loadSeqRef.current;
+      const token = loadRequest.begin();
       const md = await window.electron.readMarkdownNote(dirPath, target);
-      if (seq !== loadSeqRef.current) return;
+      if (!loadRequest.isCurrent(token)) return;
       editor.commands.setContent(md, { contentType: "markdown", emitUpdate: false });
       loadedRelRef.current = key;
       setDirty(false);
@@ -321,7 +322,7 @@ const RichTextEditor = forwardRef<NoteEditorHandle, RichTextEditorProps>(functio
   useEffect(() => {
     if (!editor) return;
     if (!relPath || !dirPath) {
-      loadSeqRef.current += 1;
+      loadRequest.invalidate();
       if (loadedRelRef.current !== null) {
         editor.commands.setContent("", { contentType: "markdown", emitUpdate: false });
         loadedRelRef.current = null;

@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from "react";
 import "@/styles/prism-clipboard.css";
 import { useToast } from "@/hooks/ui/use-toast";
+import { useLatestRequest } from "@/hooks/ui/useLatestRequest";
 import { formatCode, type SupportedLanguage } from "@/pages/home/clipboard/codeFormatter";
 import { highlightClipboardCodes } from "@/pages/home/clipboard/prismHighlight";
 import { randomHex } from "@/utils/system/randomId";
@@ -32,7 +33,7 @@ export default function HomePage() {
   const [ocrLoading, setOcrLoading] = useState(false);
   const [ocrType, setOcrType] = useState<"standard" | "accurate" | "webimage">("standard");
 
-  const searchSeqRef = useRef(0);
+  const searchRequest = useLatestRequest();
   const codeContainerRef = useRef<HTMLDivElement>(null);
   const codeVisibleRef = useRef(false);
   const isMac = typeof navigator !== "undefined" && /Mac|iPhone|iPad|iPod/.test(navigator.userAgent);
@@ -171,26 +172,26 @@ export default function HomePage() {
 
   async function handleSearch(keyword: string) {
     setSearchKeyword(keyword);
-    const seq = ++searchSeqRef.current;
+    const token = searchRequest.begin();
     if (!keyword.trim()) {
-      void loadHistory(seq);
+      void loadHistory(token);
       return;
     }
     try {
       const results = await window.electron.searchNotes(keyword);
-      if (seq !== searchSeqRef.current) return;
+      if (!searchRequest.isCurrent(token)) return;
       setClipboardHistory(results);
     } catch (err) {
-      if (seq !== searchSeqRef.current) return;
+      if (!searchRequest.isCurrent(token)) return;
       console.error("Error searching records:", err);
       toast({ title: "搜索失败", variant: "destructive" });
     }
   }
 
-  const loadHistory = async (seq?: number) => {
+  const loadHistory = async (token?: number) => {
     try {
       const history = await window.electron.getClipboardHistory();
-      if (seq !== undefined && seq !== searchSeqRef.current) return;
+      if (token !== undefined && !searchRequest.isCurrent(token)) return;
       setClipboardHistory(history);
     } catch (err) {
       console.error("Error loading clipboard history:", err);
