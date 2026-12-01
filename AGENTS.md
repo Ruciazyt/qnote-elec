@@ -86,7 +86,7 @@ pnpm run test:coverage  # 跑测试并产出 lcov 覆盖率报告
 ### 2.3 scope 怎么写
 
 - 用模块名，**小写**，可多选：`feat(ocr):`、`fix(renderer,main):`
-- 本项目常用 scope：`main`、`renderer`、`ocr`、`ai`、`notes`、`clipboard`、`browser`、`shortcut`、`todo`、`leetcode`、`updater`、`build`、`ci`、`docs`
+- 本项目常用 scope：`main`、`renderer`、`ocr`、`ai`、`notes`、`clipboard`、`browser`、`shortcut`、`todo`、`updater`、`build`、`ci`、`docs`
 - 跨端改动把两端都写上：`fix(main,renderer):`
 - 拿不准就不写 scope，别硬凑
 
@@ -283,7 +283,7 @@ src/shared/notes/            src/shared/ai/           src/shared/plugin/
 src/shared/clipboard/        src/shared/cloud/        src/shared/island/  src/shared/sticky/
 src/renderer/components/<公共件>/  ← ui/ panel/ shell/（只放跨页面复用的公共件，功能级界面归到 pages/<功能>/）
 src/renderer/pages/<功能>/        ← ai/ browser/ clipboard-popup/ home/ island/ plugin/
-                                     leetcode/ notes/ settings/ skills/ sticky/ todo/
+                                     notes/ settings/ skills/ sticky/ todo/
 src/renderer/hooks/<功能>/       ← ai/ browser/ panel/ plugin/ sticky/ shell/ system/ ui/
 src/renderer/utils/<功能>/       ← clipboard/ system/（只放跨页面复用的公共工具，功能级工具归到 pages/<功能>/）
 src/renderer/pages/<功能>/       ← home/ notes/ settings/ todo/ browser/ skills/ plugin/
@@ -573,7 +573,6 @@ pnpm run lint:fix            # 能自动修的机械问题（未用 import、pre
 | `qnote/page-padding` | 页面根容器的边距必须是 `px-6 py-8`，`<PageHeader>` 下间距必须是 `mb-8`；全宽页面不写页面级边距 | error |
 | `qnote/no-manual-request-seq` | 渲染层不许自己手写请求竞态计数器，统一用 `src/renderer/hooks/ui/useLatestRequest.ts` 的 `useLatestRequest()`（提供 `begin` / `isCurrent` / `invalidate`） | error |
 
-
 **这些规则由谁强制**：`pnpm run lint`（约 20 秒）。CI 的三个作业都跑它 —— `auto-build.yml`
 的「Run lint」（每次推 master）与 `build-and-release.yml` 的 Windows / macOS 两个作业。
 **漏了这个步骤，上面这张表就只是文档** —— 规则不会自己生效。
@@ -714,8 +713,8 @@ GitLab / GitHub 工具的 `utils/shape.ts` 只是转出它，**别再各写一�
 - **LangChain 已全部退役**：`@langchain/core` / `@langchain/openai` / `@langchain/anthropic`
   三个依赖都已从 `package.json` 移除。自研 Agent 循环（`agents/`）、热记忆与压缩器、
   提示词模板、观测回调、tiktoken 补丁一并删除，别再把它们引回来。
-  工具用 `src/main/core/ai/tools/tool.ts` 的自研 `tool()`；直连模型只剩三处
-  （leetcode 题单解析、插件 SDK `chatWithAi`、API Key 校验），都走 `providers.ts` 的原生 fetch。
+  工具用 `src/main/core/ai/tools/tool.ts` 的自研 `tool()`；直连模型只剩两处
+  （插件 SDK `chatWithAi`、API Key 校验），都走 `providers.ts` 的原生 fetch。
 
 ### 6.12 GitLab Runner 网关：从 GitLab 唤起 opencode
 
