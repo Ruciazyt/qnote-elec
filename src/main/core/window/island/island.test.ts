@@ -5,6 +5,10 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 const h = vi.hoisted(() => {
   const state = {
     bounds: { x: 0, y: 0, width: 240, height: 76 },
+    minWidth: 0,
+    minHeight: 0,
+    setBoundsCalls: 0,
+    setBoundsLog: [] as Array<{ x: number; y: number; width: number; height: number }>,
     destroyed: false,
     visible: false,
     sent: [] as Array<{ channel: string; payload: unknown }>,
@@ -39,9 +43,19 @@ const h = vi.hoisted(() => {
     hide: () => {
       state.visible = false;
     },
-    getBounds: () => ({ ...state.bounds }),
+    getBounds: () => ({
+      ...state.bounds,
+      width: Math.max(state.bounds.width, state.minWidth),
+      height: Math.max(state.bounds.height, state.minHeight),
+    }),
     setBounds: (bounds: { x: number; y: number; width: number; height: number }) => {
-      state.bounds = { ...bounds };
+      state.setBoundsCalls += 1;
+      state.setBoundsLog.push({ ...bounds });
+      state.bounds = {
+        ...bounds,
+        width: Math.max(bounds.width, state.minWidth),
+        height: Math.max(bounds.height, state.minHeight),
+      };
     },
     setPosition: (x: number, y: number) => {
       state.bounds = { ...state.bounds, x, y };
@@ -93,7 +107,11 @@ const CARD_W = ISLAND_EXPANDED_WIDTH;
 const CARD_H = 44;
 
 function cardBounds(): { x: number; y: number; width: number; height: number } {
-  return { ...h.state.bounds };
+  return {
+    ...h.state.bounds,
+    width: Math.max(h.state.bounds.width, h.state.minWidth),
+    height: Math.max(h.state.bounds.height, h.state.minHeight),
+  };
 }
 
 function bootIsland() {
@@ -106,6 +124,10 @@ function bootIsland() {
 describe("灵动岛窗口的几何", () => {
   beforeEach(() => {
     h.state.bounds = { x: 0, y: 0, width: CARD_W, height: CARD_H };
+    h.state.minWidth = 0;
+    h.state.minHeight = 0;
+    h.state.setBoundsCalls = 0;
+    h.state.setBoundsLog = [];
     h.state.destroyed = false;
     h.state.visible = false;
     h.state.sent = [];
@@ -306,6 +328,75 @@ describe("灵动岛窗口的几何", () => {
 
     island.endDrag();
     expect(h.state.ignoreCalls.at(-1)).toEqual({ ignore: true, forward: true });
+  });
+
+  it("系统把竖条撑宽后，卡片右缘仍然贴着屏幕右缘", () => {
+    h.state.minWidth = 60;
+    const island = bootIsland();
+
+    island.beginDrag(900, 40);
+    island.dragTo(1750, 300);
+    const result = island.endDrag();
+
+    expect(result.dockEdge).toBe("right");
+    expect(cardBounds().width).toBe(60);
+    expect(cardBounds().x + cardBounds().width).toBe(1920);
+  });
+
+  it("系统把竖条撑宽后，左边竖条仍然贴着屏幕左缘", () => {
+    h.state.minWidth = 60;
+    const island = bootIsland();
+
+    island.beginDrag(900, 40);
+    island.dragTo(5, 300);
+    const result = island.endDrag();
+
+    expect(result.dockEdge).toBe("left");
+    expect(cardBounds().width).toBe(60);
+    expect(cardBounds().x).toBe(0);
+  });
+
+  it("横条被撑高后，仍然从屏幕顶边垂下来", () => {
+    h.state.minHeight = 71;
+    bootIsland();
+
+    expect(cardBounds().y).toBe(0);
+    expect(cardBounds().height).toBe(71);
+  });
+
+  it("屏幕不限制尺寸时不多调一次 setBounds", () => {
+    const island = bootIsland();
+
+    island.beginDrag(900, 40);
+    island.dragTo(1750, 300);
+    const before = h.state.setBoundsCalls;
+    island.endDrag();
+
+    expect(h.state.setBoundsCalls - before).toBe(1);
+  });
+
+  it("跨屏挪位置和改尺寸要分两步 —— 合成一次渲染层会按旧 DPI 画", () => {
+    const island = bootIsland();
+    const before = h.state.setBoundsLog.length;
+
+    island.applyDock("attached", "right", { x: 1920, y: 100 }, 2);
+
+    const calls = h.state.setBoundsLog.slice(before);
+    expect(calls.length).toBe(2);
+    expect(calls[0].width).toBe(CARD_W);
+    expect(calls[0].height).toBe(CARD_H);
+    expect(calls[0].x).toBe(1920 + 1920 - ISLAND_STRIP_WIDTH);
+    expect(calls[1].width).toBe(ISLAND_STRIP_WIDTH);
+    expect(calls[1].height).toBe(ISLAND_EXPANDED_HEIGHT);
+  });
+
+  it("同一块屏上改尺寸不拆步", () => {
+    const island = bootIsland();
+    const before = h.state.setBoundsLog.length;
+
+    island.applyDock("attached", "top", { x: 700, y: 0 }, 1);
+
+    expect(h.state.setBoundsLog.length - before).toBe(1);
   });
 
   it("重置位置回到主屏顶边正中", () => {

@@ -308,7 +308,47 @@ export class IslandWindow {
     ) {
       return;
     }
+    if (this.crossesDisplay(current, next)) {
+      this.win.setBounds(
+        { x: next.x, y: next.y, width: current.width, height: current.height },
+        false
+      );
+    }
     this.win.setBounds(next, false);
+    this.alignToDockEdge();
+  }
+
+  private crossesDisplay(current: Electron.Rectangle, next: Electron.Rectangle): boolean {
+    const center = (rect: Electron.Rectangle) => ({
+      x: rect.x + rect.width / 2,
+      y: rect.y + rect.height / 2,
+    });
+    return (
+      screen.getDisplayNearestPoint(center(current)).id !==
+      screen.getDisplayNearestPoint(center(next)).id
+    );
+  }
+
+  private alignToDockEdge(): void {
+    if (this.attachMode === "floating") return;
+    const win = this.win;
+    if (!win || win.isDestroyed()) return;
+    const actual = win.getBounds();
+    if (actual.width === this.currentSize.width && actual.height === this.currentSize.height) {
+      return;
+    }
+    const area = this.getDisplay().workArea;
+    let x = actual.x;
+    let y = actual.y;
+    if (this.dockEdge === "left") {
+      x = area.x;
+    } else if (this.dockEdge === "right") {
+      x = area.x + area.width - actual.width;
+    } else {
+      y = area.y;
+    }
+    if (x === actual.x && y === actual.y) return;
+    win.setBounds({ x, y, width: actual.width, height: actual.height }, false);
   }
 
   private animateTo(target: IslandSize, duration: number, ease: (t: number) => number): void {
@@ -403,7 +443,7 @@ export class IslandWindow {
     const area = display.workArea;
     const candidates: Array<{ edge: IslandDockEdge; distance: number }> = [
       { edge: "left", distance: cardX - area.x },
-      { edge: "right", distance: area.x + area.width - (cardX + this.currentSize.width) },
+      { edge: "right", distance: area.x + area.width - (cardX + bounds.width) },
       { edge: "top", distance: cardY - area.y },
     ];
     const snapped = candidates
