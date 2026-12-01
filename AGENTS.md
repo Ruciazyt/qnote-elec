@@ -255,6 +255,7 @@ git diff --cached | grep -nEi "sk-[A-Za-z0-9]{20,}|api[_-]?key\s*[:=]\s*['\"][^'
 - [ ] `pnpm run build:electron` 通过（改过主进程或 preload）
 - [ ] `pnpm run build:react` 通过（改过渲染层）
 - [ ] `pnpm test` 通过（改过渲染层或公共逻辑）
+- [ ] `pnpm run lint` 通过（改过渲染层 / 主进程 / 脚本 —— CI 也会跑这条）
 - [ ] `pnpm run sonar:issues` 无命中拦截级别的问题（改过主进程 / 脚本 / 渲染层）
 - [ ] 新增/修改的 UI 遵循 `.cursor/rules/react.mdc` 的 React 最佳实践
 - [ ] 改过 `.github/workflows/` 的，检查脚本里有无非 ASCII 字符（有就用 `shell: pwsh`，见 6.2）

@@ -60,6 +60,12 @@ jobs:
         run: pnpm test
         shell: pwsh
 
+      # 仓库自订的 qnote/* 规则由 pnpm run lint 执行，缺了这一步 CI 就拦不住目录平铺、
+      # preload 引共享层、页面边距不合规这些改动。lint 只需约 20 秒，放在测试之后。
+      - name: Run lint
+        run: pnpm run lint
+        shell: pwsh
+
       - name: Verify version format
         run: node scripts/release/verify-version.js
 

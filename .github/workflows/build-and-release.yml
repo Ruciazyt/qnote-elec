@@ -162,6 +162,12 @@ jobs:
         run: pnpm test
         shell: pwsh
 
+      # 仓库自订的 qnote/* 规则由 pnpm run lint 执行，缺了这一步发版就不会拦下
+      # 目录平铺、preload 引共享层、页面边距不合规这些改动。
+      - name: Run lint
+        run: pnpm run lint
+        shell: pwsh
+
       - name: Build renderer
         run: pnpm --dir src/renderer run build
 
@@ -368,6 +374,11 @@ jobs:
 
       - name: Install workspace dependencies
         run: pnpm install --frozen-lockfile
+
+      # 仓库自订的 qnote/* 规则由 pnpm run lint 执行，缺了这一步发版就不会拦下
+      # 目录平铺、preload 引共享层、页面边距不合规这些改动。
+      - name: Run lint
+        run: pnpm run lint
 
       - name: Build renderer
         run: pnpm --dir src/renderer run build
