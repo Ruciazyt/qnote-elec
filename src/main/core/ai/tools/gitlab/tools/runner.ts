@@ -11,6 +11,7 @@ import {
   requireWritable,
   runGitlabTool,
 } from "../utils/helpers";
+import { redactSecrets } from "../../shared/redact";
 import {
   buildCiTemplate,
   buildTriggerApiUrl,
@@ -78,10 +79,7 @@ export const gitlabEnsureRunnerTool = tool(
         ref,
         token: triggerToken,
       });
-      const maskedTriggerUrl = webhookUrl.replace(
-        /([?&]token=)[^&\s]+/i,
-        '$1[已脱敏的令牌]'
-      );
+      const maskedTriggerUrl = redactSecrets(webhookUrl);
       const ciTemplate = buildCiTemplate({
         relayUrl: relayEndpoint(config.port),
         relayToken: config.relayToken,

@@ -301,7 +301,7 @@ src/renderer/pages/<功能>/       ← home/ notes/ settings/ todo/ browser/ ski
 | 数据表与迁移 | `src/database/` |
 | 插件系统（清单、进程启停、预览、SDK） | `src/main/core/plugin/`（按模块分子目录：`runtime/` `permissions/` `dependencies/` `market/` `migration/` `manifest/` `sdk/`）、`src/main/handlers/plugin/`、`src/main/core/window/plugin/`、`src/shared/plugin/`、`src/renderer/pages/plugin/` |
 | AI 功能域（对话、Agent、记忆、提示词、工具调用、向量库） | `src/main/core/ai/`（平铺的 `aiService.ts` / `providers.ts` / `toolContext.ts` 等 + `memory/` `observability/` `prompts/` `runtime/` `skills/` `tools/` 子目录）、`src/main/handlers/ai/`、`src/shared/ai/`、`src/renderer/pages/ai/`（渲染层 AI 界面：浮窗助手、桌宠、对话面板） | 主进程 AI 域各功能目录的测试文件放进该目录自己的 `test/` 子目录，不平铺（如 `core/ai/mcp/toolName.ts` + `core/ai/mcp/test/toolName.test.ts`） |
-| AI 工具接入代码托管平台（GitLab / GitHub） | `src/main/core/ai/tools/<平台>/`（按模块分子目录：`api/` `runtime/` `schemas/` `tools/` `utils/`），平台之间不互拷：纯逻辑共用件放 `src/main/core/ai/tools/shared/`（`cursor.ts` 翻页句柄、`tokens.ts` 体积估算、`list.ts` 列表分页、`qnoteOverflow.ts` 溢出落盘）。一个平台要接的落点一共九处：`tools/<平台>/index.ts`（工具清单）、`tools/catalog.ts`（META 分组 + 目录条目）、`tools/registry.ts`（按配置挂载）、`tools/index.ts`（导出）、`runtime/configStore.ts`（配置存 settings 表）、`handlers/ai/toolHandlers.ts`（配置 IPC + 未配置标记）、`main/preload.ts` + `renderer/electron.d.ts`（IPC 绑定）、`main/index.ts`（初始化配置存储）、`renderer/pages/skills/<平台>ConfigButton.tsx`（设置页按钮），另加 `core/ai/prompts/agentSystem.ts` 的工具说明段 |
+| AI 工具接入代码托管平台（GitLab / GitHub） | `src/main/core/ai/tools/<平台>/`（按模块分子目录：`api/` `runtime/` `schemas/` `tools/` `utils/`），平台之间不互拷：纯逻辑共用件放 `src/main/core/ai/tools/shared/`（`cursor.ts` 翻页句柄、`tokens.ts` 体积估算、`list.ts` 列表分页、`qnoteOverflow.ts` 溢出落盘、`redact.ts` 令牌脱敏）。一个平台要接的落点一共九处：`tools/<平台>/index.ts`（工具清单）、`tools/catalog.ts`（META 分组 + 目录条目）、`tools/registry.ts`（按配置挂载）、`tools/index.ts`（导出）、`runtime/configStore.ts`（配置存 settings 表）、`handlers/ai/toolHandlers.ts`（配置 IPC + 未配置标记）、`main/preload.ts` + `renderer/electron.d.ts`（IPC 绑定）、`main/index.ts`（初始化配置存储）、`renderer/pages/skills/<平台>ConfigButton.tsx`（设置页按钮），另加 `core/ai/prompts/agentSystem.ts` 的工具说明段 |
 | 清单命令的风险分析（市场来源插件的启动确认） | `src/shared/plugin/permissions/pluginRisk.ts`（纯函数）、`src/main/core/plugin/runtime/pluginManager.ts`（`checkStartConfirmation` / `confirmStart`）、`src/renderer/pages/plugin/runtime/StartConfirmDialog.tsx` |
 | 插件声明式权限的判定 | `src/main/core/plugin/permissions/capabilities.ts`（`checkCapability`）、`src/shared/plugin/manifest/pluginManifest.ts`（清单校验） |
 | 插件 SDK 通道与宿主 API | `src/main/core/plugin/sdk/rpcServer.ts`（传输）、`src/main/core/plugin/sdk/hostApi.ts`（API 面）、`resources/plugin-sdk/`（插件侧 SDK）、`src/shared/plugin/sdk/protocol.ts`（协议） |
@@ -563,6 +563,13 @@ pnpm run lint:fix            # 能自动修的机械问题（未用 import、pre
 | `qnote/no-arbitrary-duration` | 禁止 `duration-[...]` 任意值时长（判歧义后规则根本不生成），改用 `tailwind.config.js` 登记的命名档位 | error |
 | `qnote/no-module-state-in-utils` | `src/main/utils/` 里不许有模块级可变状态（模块级 `let`、导出的共享实例、会被改的 Map/Set）—— 那是 `core/` 的活 | error |
 | `qnote/page-padding` | 页面根容器的边距必须是 `px-6 py-8`，`<PageHeader>` 下间距必须是 `mb-8`；全宽页面不写页面级边距 | error |
+
+**令牌脱敏只有一个出口**：往模型返回任何可能带令牌的内容前，先过
+`src/main/core/ai/tools/shared/redact.ts` 的 `redactSecrets()`。
+GitLab / GitHub 工具的 `utils/shape.ts` 只是转出它，**别再各写一份正则** ——
+2026-11-28 的 `2ee73bf` 就是 GitLab 侧只认 `glpat-` 前缀、漏了 runner 的 trigger URL。
+`glpat-` / `glrt-` / `glptt-` / `gh?_` / `github_pat_` / `qnrelay_` 与请求头、URL 参数里的令牌
+都在这一个函数里处理。
 
 **页面边距是全局一档**：`px-6 py-8`（24px / 32px）+ 页头下间距 `mb-8`。
 
