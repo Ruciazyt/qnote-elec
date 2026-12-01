@@ -563,6 +563,29 @@ pnpm run lint:fix            # 能自动修的机械问题（未用 import、pre
 | `qnote/no-arbitrary-duration` | 禁止 `duration-[...]` 任意值时长（判歧义后规则根本不生成），改用 `tailwind.config.js` 登记的命名档位 | error |
 | `qnote/no-module-state-in-utils` | `src/main/utils/` 里不许有模块级可变状态（模块级 `let`、导出的共享实例、会被改的 Map/Set）—— 那是 `core/` 的活 | error |
 | `qnote/page-padding` | 页面根容器的边距必须是 `px-6 py-8`，`<PageHeader>` 下间距必须是 `mb-8`；全宽页面不写页面级边距 | error |
+| `qnote/no-manual-request-seq` | 渲染层不许自己手写请求竞态计数器，统一用 `src/renderer/hooks/ui/useLatestRequest.ts` 的 `useLatestRequest()`（提供 `begin` / `isCurrent` / `invalidate`） | error |
+
+
+**这些规则由谁强制**：`pnpm run lint`（约 20 秒）。CI 的三个作业都跑它 —— `auto-build.yml`
+的「Run lint」（每次推 master）与 `build-and-release.yml` 的 Windows / macOS 两个作业。
+**漏了这个步骤，上面这张表就只是文档** —— 规则不会自己生效。
+规则本身的正确性由 `scripts/quality/eslint-rules/rules.test.ts` 守着（`pnpm test` 会跑）。
+
+**请求竞态别自己写计数器**：异步请求回来时只认最后一次，用 `useLatestRequest()`：
+
+```ts
+const request = useLatestRequest();
+async function load() {
+  const token = request.begin();
+  const data = await window.electron.getThing();
+  if (!request.isCurrent(token)) return;   // 已经有更新的请求了，丢弃这次结果
+  setData(data);
+}
+```
+
+手写 `useRef(0)` 计数器在每个地方都要自己判断「后到的不覆盖先到的」，
+很容易漏掉某一条分支（2026-11-28 的 `1ffaf71` 就是首页搜索与笔记编辑器各漏了一次）。
+`useLatestRequest` 把这个判断收在一处，`qnote/no-manual-request-seq` 会拦住新写的手抄版本。
 
 **令牌脱敏只有一个出口**：往模型返回任何可能带令牌的内容前，先过
 `src/main/core/ai/tools/shared/redact.ts` 的 `redactSecrets()`。

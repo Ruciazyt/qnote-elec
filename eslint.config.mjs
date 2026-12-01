@@ -207,6 +207,7 @@ export default [
             'qnote/no-module-state-in-utils': 'error',
             'qnote/page-padding': 'error',
             'qnote/react-component-boundaries': 'warn',
+            'qnote/no-manual-request-seq': 'error',
         },
     },
 

@@ -158,6 +158,60 @@ ruleTester.run("qnote/no-arbitrary-duration", rules["no-arbitrary-duration"], {
         },
     ],
 });
+ruleTester.run("qnote/no-manual-request-seq", rules["no-manual-request-seq"], {
+    valid: [
+        {
+            filename: file("src/renderer/pages/home/HomePage.tsx"),
+            code: `const req = useLatestRequest();
+async function load() {
+  const token = req.begin();
+  const data = await window.electron.getThing();
+  if (!req.isCurrent(token)) return;
+  setData(data);
+}`,
+        },
+        {
+            filename: file("src/renderer/components/panel/PanelResizer.tsx"),
+            code: `const dragSeqRef = useRef(0);
+function onDown() {
+  const seq = (dragSeqRef.current += 1);
+  return seq;
+}`,
+        },
+        {
+            filename: file("src/renderer/hooks/panel/useCoalescedStorage.ts"),
+            code: `const lastChangeWriteAtRef = useRef(0);
+function touch() {
+  lastChangeWriteAtRef.current = Date.now();
+}`,
+        },
+    ],
+    invalid: [
+        {
+            filename: file("src/renderer/pages/home/HomePage.tsx"),
+            code: `const searchSeqRef = useRef(0);
+async function search() {
+  const seq = ++searchSeqRef.current;
+  const results = await window.electron.searchNotes(keyword);
+  if (seq !== searchSeqRef.current) return;
+  setResults(results);
+}`,
+            errors: [{ messageId: "manualRequestSeq" }],
+        },
+        {
+            filename: file("src/renderer/pages/notes/editors/RichTextEditor.tsx"),
+            code: `const loadSeqRef = useRef(0);
+async function load() {
+  const seq = ++loadSeqRef.current;
+  const md = await window.electron.readMarkdownNote(dir, target);
+  if (seq !== loadSeqRef.current) return;
+  setMd(md);
+}`,
+            errors: [{ messageId: "manualRequestSeq" }],
+        },
+    ],
+});
+
 ruleTester.run("qnote/page-padding", rules["page-padding"], {
     valid: [
         {
