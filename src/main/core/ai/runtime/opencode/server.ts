@@ -38,7 +38,7 @@ export class OpencodeServer {
 
   async start(): Promise<OpencodeClient> {
     if (this.client) return this.client;
-    if (this.starting) return this.starting;
+    if (this.starting !== null) return this.starting;
     this.starting = this.boot().finally(() => {
       this.starting = null;
     });

@@ -58,7 +58,7 @@ export class OpencodeRuntime {
     const next = fingerprint(provider);
     if (this.client && this.fingerprint === next) return this.client;
 
-    if (this.starting) {
+    if (this.starting !== null) {
       const started = await this.starting;
       if (this.client === started && this.fingerprint === next) return started;
     }
