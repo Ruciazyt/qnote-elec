@@ -2,6 +2,7 @@ const { contextBridge, ipcRenderer, webUtils } = require("electron");
 
 interface BrowserBridgeTab {
   id: string;
+  webContentsId: number;
   title: string;
   url: string;
   loading: boolean;
@@ -417,6 +418,8 @@ contextBridge.exposeInMainWorld("electron", {
     ipcRenderer.invoke("browser:load-url", tabId, url),
   browserNavigate: (tabId: string, action: "back" | "forward" | "reload" | "stop") =>
     ipcRenderer.invoke("browser:navigate", tabId, action),
+  browserToggleDevTools: (tabId?: string) =>
+    ipcRenderer.invoke("browser:toggle-dev-tools", tabId),
   browserSetBounds: (bounds: { x: number; y: number; width: number; height: number }) =>
     ipcRenderer.invoke("browser:set-bounds", bounds),
   browserSetVisible: (visible: boolean) => ipcRenderer.invoke("browser:set-visible", visible),
@@ -448,6 +451,28 @@ contextBridge.exposeInMainWorld("electron", {
   browserBookmarkRemove: (url: string) => ipcRenderer.invoke("bookmark:remove", url),
   browserBookmarkDelete: (id: number) => ipcRenderer.invoke("bookmark:delete", id),
   browserBookmarkClear: () => ipcRenderer.invoke("bookmark:clear"),
+  browserBookmarkImport: () => ipcRenderer.invoke("bookmark:import"),
+
+  browserExtensionList: () => ipcRenderer.invoke("browser:extension-list"),
+  browserExtensionAdd: () => ipcRenderer.invoke("browser:extension-add"),
+  browserExtensionRemove: (dirPath: string) =>
+    ipcRenderer.invoke("browser:extension-remove", dirPath),
+  browserExtensionSetEnabled: (dirPath: string, enabled: boolean) =>
+    ipcRenderer.invoke("browser:extension-set-enabled", dirPath, enabled),
+  browserExtensionReload: (dirPath: string) =>
+    ipcRenderer.invoke("browser:extension-reload", dirPath),
+  browserExtensionActionState: (tabId: number) =>
+    ipcRenderer.invoke("browser:extension-actions-state", tabId),
+  browserExtensionActionActivate: (payload: {
+    extensionId: string;
+    tabId: number;
+    anchorRect: { x: number; y: number; width: number; height: number };
+  }) => ipcRenderer.invoke("browser:extension-action-activate", payload),
+  onBrowserExtensionActionsUpdated: (callback: () => void) => {
+    const listener = () => callback();
+    ipcRenderer.on("browser:extension-actions-updated", listener);
+    return () => ipcRenderer.removeListener("browser:extension-actions-updated", listener);
+  },
 
   pluginList: () => ipcRenderer.invoke("plugin:list"),
   pluginImport: (dirPath: string) => ipcRenderer.invoke("plugin:import", dirPath),

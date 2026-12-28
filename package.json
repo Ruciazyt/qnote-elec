@@ -51,6 +51,7 @@
   },
   "devDependencies": {
     "@eslint/js": "^9.39.5",
+    "@types/chrome": "^0.3.10",
     "@types/node": "^22.15.3",
     "@types/node-fetch": "^2.6.12",
     "@types/react": "^18.3.12",
@@ -130,6 +131,7 @@
   "dependencies": {
     "@excalidraw/excalidraw": "^0.18.0",
     "@modelcontextprotocol/sdk": "^1.32.2",
+    "electron-chrome-extensions": "4.10.0",
     "electron-updater": "^6.8.9",
     "knex": "^3.1.0",
     "node-fetch": "^2.7.0",

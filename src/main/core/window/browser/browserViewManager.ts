@@ -10,11 +10,33 @@ const BACKGROUND_VIEWPORT = { width: 1280, height: 800 };
 
 export interface BrowserTabState {
   id: string;
+  webContentsId: number;
   title: string;
   url: string;
   loading: boolean;
   canGoBack: boolean;
   canGoForward: boolean;
+}
+
+export interface BrowserTabHooks {
+  onTabCreated?: (webContents: WebContents, host: BrowserWindow) => void;
+  onTabActivated?: (webContents: WebContents) => void;
+  onTabRemoved?: (webContents: WebContents) => void;
+  resolveNewTabUrl?: () => string | null;
+}
+
+let tabHooks: BrowserTabHooks | null = null;
+
+export function setBrowserTabHooks(hooks: BrowserTabHooks | null) {
+  tabHooks = hooks;
+}
+
+function resolveNewTabUrl(): string {
+  const override = tabHooks?.resolveNewTabUrl?.();
+  if (override && /^(https?:|chrome-extension:)\/\//i.test(override)) {
+    return override;
+  }
+  return BROWSER_HOME_URL;
 }
 
 export interface BrowserState {
@@ -26,6 +48,11 @@ interface TabEntry {
   id: string;
   view: WebContentsView;
   state: BrowserTabState;
+  faviconUrl: string;
+}
+
+function findEntryByWebContents(webContents: WebContents): TabEntry | undefined {
+  return entries.find((entry) => entry.view.webContents === webContents);
 }
 
 let entries: TabEntry[] = [];
@@ -56,11 +83,12 @@ function emitTabsChanged() {
 }
 
 function syncEntry(entry: TabEntry) {
-  const wc = entry.view.webContents;
-  if (wc.isDestroyed()) return;
+  const wc = entry.view?.webContents;
+  if (!wc || wc.isDestroyed()) return;
 
   const next: BrowserTabState = {
     id: entry.id,
+    webContentsId: wc.id,
     title: wc.getTitle() || "新标签页",
     url: wc.getURL() || "",
     loading: wc.isLoading(),
@@ -70,6 +98,7 @@ function syncEntry(entry: TabEntry) {
 
   const prev = entry.state;
   if (
+    prev.webContentsId === next.webContentsId &&
     prev.title === next.title &&
     prev.url === next.url &&
     prev.loading === next.loading &&
@@ -88,7 +117,8 @@ function applyVisibility() {
 
   for (const entry of entries) {
     const shouldShow = browserVisible && surfaceAvailable && entry.id === activeTabId;
-    if (!entry.view.webContents.isDestroyed()) {
+    const wc = entry.view?.webContents;
+    if (wc && !wc.isDestroyed()) {
       entry.view.setVisible(shouldShow);
       if (shouldShow && bounds) {
         entry.view.setBounds(bounds);
@@ -119,8 +149,10 @@ function createTab(url?: string, activate = true): TabEntry {
   const entry: TabEntry = {
     id,
     view,
+    faviconUrl: "",
     state: {
       id,
+      webContentsId: view.webContents.id,
       title: "新标签页",
       url: "",
       loading: false,
@@ -136,7 +168,10 @@ function createTab(url?: string, activate = true): TabEntry {
   wc.setBackgroundThrottling(false);
 
   wc.on("page-title-updated", () => syncEntry(entry));
-  wc.on("page-favicon-updated", () => syncEntry(entry));
+  wc.on("page-favicon-updated", (_event, favicons) => {
+    entry.faviconUrl = favicons[0] ?? "";
+    syncEntry(entry);
+  });
   wc.on("did-start-loading", () => syncEntry(entry));
   wc.on("did-stop-loading", () => syncEntry(entry));
   wc.on("did-navigate", () => syncEntry(entry));
@@ -161,6 +196,17 @@ function createTab(url?: string, activate = true): TabEntry {
     }
   });
 
+  wc.on("before-input-event", (event, input) => {
+    if (input.type !== "keyDown") return;
+    const key = input.key.toLowerCase();
+    const isF12 = input.key === "F12";
+    const isChromeCombo = (input.control || input.meta) && input.shift && key === "i";
+    const isMacCombo = input.meta && input.alt && key === "i";
+    if (!isF12 && !isChromeCombo && !isMacCombo) return;
+    event.preventDefault();
+    toggleDevTools(entry.id);
+  });
+
   wc.setWindowOpenHandler(({ url, disposition }) => {
     if (isSafeUrl(url)) {
       createTab(url, disposition !== "background-tab");
@@ -181,11 +227,14 @@ function createTab(url?: string, activate = true): TabEntry {
 
   entries.push(entry);
 
+  tabHooks?.onTabCreated?.(wc, host);
+
   if (activate) {
     activeTabId = id;
+    tabHooks?.onTabActivated?.(wc);
   }
 
-  const target = url && isSafeUrl(url) ? url : BROWSER_HOME_URL;
+  const target = url && isSafeUrl(url) ? url : resolveNewTabUrl();
   wc.loadURL(target).catch((err) => log.warn("loadURL 调用失败", err));
 
   applyVisibility();
@@ -201,17 +250,23 @@ export function closeTab(id: string): BrowserState {
   const index = entries.findIndex((e) => e.id === id);
   entries.splice(index, 1);
 
-  if (!entry.view.webContents.isDestroyed()) {
+  const wc = entry.view?.webContents;
+  if (wc && !wc.isDestroyed()) {
+    tabHooks?.onTabRemoved?.(wc);
     if (host && !host.isDestroyed()) {
       host.contentView.removeChildView(entry.view);
     }
-    entry.view.webContents.close();
+    wc.close();
   }
 
   if (activeTabId === id) {
     const next = entries[index] ?? entries[index - 1];
     activeTabId = next ? next.id : null;
-    if (!next) {
+    const nextWc = next?.view?.webContents;
+    if (nextWc && !nextWc.isDestroyed()) {
+      tabHooks?.onTabActivated?.(nextWc);
+    }
+    if (!next && host && !host.isDestroyed()) {
       createTab();
     }
   }
@@ -230,8 +285,9 @@ export function getState(): BrowserState {
 
 export function getActiveWebContents(): WebContents | null {
   const entry = findEntry(activeTabId);
-  if (!entry || entry.view.webContents.isDestroyed()) return null;
-  return entry.view.webContents;
+  const wc = entry?.view?.webContents;
+  if (!wc || wc.isDestroyed()) return null;
+  return wc;
 }
 
 export function getActiveTabId(): string | null {
@@ -241,8 +297,8 @@ export function getActiveTabId(): string | null {
 export function attachBrowserManager(win: BrowserWindow) {
   host = win;
 
-  if (entries.some((e) => e.view.webContents.isDestroyed())) {
-    entries = entries.filter((e) => !e.view.webContents.isDestroyed());
+  if (entries.some((e) => !e.view?.webContents || e.view.webContents.isDestroyed())) {
+    entries = entries.filter((e) => e.view?.webContents && !e.view.webContents.isDestroyed());
     if (!findEntry(activeTabId)) {
       activeTabId = entries.length > 0 ? entries[0].id : null;
     }
@@ -262,8 +318,10 @@ export function disposeBrowserManager() {
   overlayBorrowCount = 0;
 
   for (const entry of doomed) {
-    if (!entry.view.webContents.isDestroyed()) {
-      entry.view.webContents.close();
+    const wc = entry.view?.webContents;
+    if (wc && !wc.isDestroyed()) {
+      tabHooks?.onTabRemoved?.(wc);
+      wc.close();
     }
   }
   log.info("浏览器 WebContentsView 已全部释放");
@@ -277,8 +335,13 @@ export function ensureTab(): BrowserState {
 }
 
 export function activateTab(id: string) {
-  if (!findEntry(id)) return;
+  const entry = findEntry(id);
+  if (!entry) return;
+  if (activeTabId === id) return;
   activeTabId = id;
+  if (!entry.view.webContents.isDestroyed()) {
+    tabHooks?.onTabActivated?.(entry.view.webContents);
+  }
   applyVisibility();
   emitTabsChanged();
 }
@@ -290,8 +353,9 @@ export function openTab(url?: string) {
 
 export function reloadAllTabs() {
   for (const entry of entries) {
-    if (!entry.view.webContents.isDestroyed()) {
-      entry.view.webContents.reload();
+    const wc = entry.view?.webContents;
+    if (wc && !wc.isDestroyed()) {
+      wc.reload();
     }
   }
   log.info("已刷新全部浏览器标签页", { count: entries.length });
@@ -299,16 +363,28 @@ export function reloadAllTabs() {
 
 export function loadUrl(id: string, url: string) {
   const entry = findEntry(id);
-  if (!entry || entry.view.webContents.isDestroyed()) return;
-  entry.view.webContents.loadURL(isSafeUrl(url) ? url : BROWSER_HOME_URL).catch((err) =>
+  const wc = entry?.view?.webContents;
+  if (!wc || wc.isDestroyed()) return;
+  wc.loadURL(isSafeUrl(url) ? url : resolveNewTabUrl()).catch((err) =>
     log.warn("loadURL 调用失败", err)
   );
 }
 
+export function toggleDevTools(id?: string) {
+  const entry = findEntry(id ?? activeTabId);
+  const wc = entry?.view?.webContents;
+  if (!wc || wc.isDestroyed()) return;
+  if (wc.isDevToolsOpened()) {
+    wc.closeDevTools();
+    return;
+  }
+  wc.openDevTools({ mode: "detach" });
+}
+
 export function navigate(id: string, action: "back" | "forward" | "reload" | "stop") {
   const entry = findEntry(id);
-  if (!entry || entry.view.webContents.isDestroyed()) return;
-  const wc = entry.view.webContents;
+  const wc = entry?.view?.webContents;
+  if (!entry || !wc || wc.isDestroyed()) return;
 
   switch (action) {
     case "back":
@@ -358,6 +434,34 @@ export function borrowBrowserSurface(): () => void {
 
 export function getOverlayBorrowCount(): number {
   return overlayBorrowCount;
+}
+
+export function getBrowserHostWindow(): BrowserWindow | null {
+  return host && !host.isDestroyed() ? host : null;
+}
+
+export function getTabFaviconUrl(webContents: WebContents): string {
+  return findEntryByWebContents(webContents)?.faviconUrl ?? "";
+}
+
+export function createTabFromExtension(
+  url?: string,
+  activate = true
+): { webContents: WebContents; host: BrowserWindow } {
+  const entry = createTab(url, activate);
+  const win = getBrowserHostWindow();
+  if (!win) throw new Error("主窗口不可用");
+  return { webContents: entry.view.webContents, host: win };
+}
+
+export function activateTabByWebContents(webContents: WebContents) {
+  const entry = findEntryByWebContents(webContents);
+  if (entry) activateTab(entry.id);
+}
+
+export function closeTabByWebContents(webContents: WebContents) {
+  const entry = findEntryByWebContents(webContents);
+  if (entry) closeTab(entry.id);
 }
 
 export function openExternal(url: string) {

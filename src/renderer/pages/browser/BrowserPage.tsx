@@ -1,4 +1,5 @@
 ﻿import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import {
   ArrowLeft,
   ArrowRight,
@@ -9,9 +10,9 @@ import {
   Loader2,
   ExternalLink,
   Star,
-  PanelRight,
   Library,
   Bot,
+  Code2,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -22,6 +23,8 @@ import type { BrowserState, BrowserTabState } from "@/pages/browser/types";
 import { useBookmarkState, isBookmarkable } from "@/pages/browser/BookmarkList";
 import { BookmarkBar } from "@/pages/browser/BookmarkBar";
 import { BrowserSidePanel } from "@/pages/browser/BrowserSidePanel";
+import { BrowserExtensionsButton } from "@/pages/browser/BrowserExtensionsDialog";
+import { BrowserExtensionActions } from "@/pages/browser/BrowserExtensionActions";
 import { PanelResizer } from "@/components/panel/PanelResizer";
 import {
   BROWSER_MIN_WIDTH,
@@ -32,6 +35,7 @@ import {
 } from "@/pages/browser/layout";
 import { useBrowserSidePanel } from "@/hooks/browser/useBrowserSidePanel";
 import { useRouteActive } from "@/hooks/system/useRouteActive";
+import { useTitleBarSlotElement } from "@/components/shell/titleBarSlot";
 
 const HOME_URL = "https://www.bing.com";
 const SEARCH_PREFIX = "https://www.bing.com/search?q=";
@@ -58,6 +62,7 @@ export default function BrowserPage() {
   const { toast } = useToast();
 
   const isRouteActive = useRouteActive("/browser");
+  const titleBarSlot = useTitleBarSlotElement();
 
   const [tabs, setTabs] = useState<BrowserTabState[]>([]);
   const [activeTabId, setActiveTabId] = useState<string | null>(null);
@@ -279,60 +284,60 @@ export default function BrowserPage() {
 
   return (
     <div className="flex h-full flex-col overflow-hidden">
-      {}
-      <div className="flex items-center gap-1 flex-shrink-0 border-b border-border/60 bg-muted/20 px-2 py-1">
-        <div className="flex items-center gap-1 flex-1 min-w-0 overflow-x-auto scrollbar-none">
-          {tabs.map((tab) => {
-            const isActive = tab.id === activeTabId;
-            return (
-              <div
-                key={tab.id}
-                role="tab"
-                aria-selected={isActive}
-                tabIndex={0}
-                title={tab.url || tab.title}
-                onClick={() => handleSelectTab(tab.id)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" || e.key === " ") {
-                    e.preventDefault();
-                    handleSelectTab(tab.id);
-                  }
-                }}
-                className={`group flex items-center gap-1.5 shrink-0 max-w-[220px] h-8 px-2.5 rounded-md cursor-pointer transition-colors ${
-                  isActive
-                    ? "bg-background text-foreground shadow-sm ring-1 ring-border"
-                    : "text-muted-foreground hover:bg-background/60 hover:text-foreground/80"
-                }`}>
-                {tab.loading ? (
-                  <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-primary" />
-                ) : (
-                  <Globe className="h-3.5 w-3.5 shrink-0 opacity-60" />
-                )}
-                <span className="text-xs font-medium truncate">{tab.title || "新标签页"}</span>
-                <button
-                  type="button"
-                  aria-label="关闭标签页"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    handleCloseTab(tab.id);
-                  }}
-                  className="shrink-0 rounded-sm p-0.5 opacity-0 group-hover:opacity-70 focus-within:opacity-100 hover:opacity-100 hover:bg-foreground/10 transition-opacity">
-                  <X className="h-3 w-3" />
-                </button>
-              </div>
-            );
-          })}
-        </div>
-        <Button
-          variant="ghost"
-          size="icon"
-          className="h-7 w-7 shrink-0"
-          title="新建标签页"
-          aria-label="新建标签页"
-          onClick={() => window.electron.browserCreateTab()}>
-          <Plus className="h-4 w-4" />
-        </Button>
-      </div>
+      {isRouteActive &&
+        titleBarSlot &&
+        createPortal(
+          <div className="browser-tabs no-drag">
+            <div className="browser-tabs-scroll">
+              {tabs.map((tab) => {
+                const isActive = tab.id === activeTabId;
+                return (
+                  <div
+                    key={tab.id}
+                    role="tab"
+                    aria-selected={isActive}
+                    tabIndex={0}
+                    title={tab.url || tab.title}
+                    onClick={() => handleSelectTab(tab.id)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" || e.key === " ") {
+                        e.preventDefault();
+                        handleSelectTab(tab.id);
+                      }
+                    }}
+                    className={`browser-tab${isActive ? " is-active" : ""}`}>
+                    {tab.loading ? (
+                      <Loader2 className="browser-tab-icon browser-tab-icon-loading h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <Globe className="browser-tab-icon h-3.5 w-3.5" />
+                    )}
+                    <span className="browser-tab-title">{tab.title || "新标签页"}</span>
+                    <button
+                      type="button"
+                      aria-label="关闭标签页"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        handleCloseTab(tab.id);
+                      }}
+                      className="browser-tab-close">
+                      <X className="h-3 w-3" />
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+            <button
+              type="button"
+              className="browser-tab-add no-drag"
+              title="新建标签页"
+              aria-label="新建标签页"
+              onClick={() => window.electron.browserCreateTab()}>
+              <Plus className="h-4 w-4" />
+            </button>
+          </div>,
+          titleBarSlot
+        )}
+
 
       {}
       <div className="flex items-center gap-1.5 flex-shrink-0 px-2 py-1.5 border-b border-border/60">
@@ -389,19 +394,6 @@ export default function BrowserPage() {
         <Button
           variant="ghost"
           size="icon"
-          className="h-8 w-8"
-          title="侧栏（收藏夹 / AI）"
-          aria-label="切换侧栏"
-          aria-expanded={sideView !== null}
-          onClick={() => setSideView((prev) => (prev === null ? "bookmarks" : null))}>
-          <PanelRight
-            className={cn("h-4 w-4", sideView !== null && "text-primary")}
-          />
-        </Button>
-
-        <Button
-          variant="ghost"
-          size="icon"
           className={cn("h-8 w-8", sideView === "bookmarks" && "bg-accent text-accent-foreground")}
           title="收藏夹"
           aria-label="收藏夹"
@@ -419,6 +411,10 @@ export default function BrowserPage() {
           <Bot className={cn("h-4 w-4", sideView === "ai" && "text-primary")} />
         </Button>
 
+        <BrowserExtensionActions tab={activeTab} />
+
+        <BrowserExtensionsButton />
+
         <Button
           variant="ghost"
           size="icon"
@@ -430,6 +426,19 @@ export default function BrowserPage() {
           <Star
             className={cn("h-4 w-4", currentPageSaved && "fill-amber-400 text-amber-400")}
           />
+        </Button>
+
+        <Button
+          variant="ghost"
+          size="icon"
+          className="h-8 w-8"
+          title="开发者工具（F12）"
+          aria-label="开发者工具"
+          disabled={!activeTab}
+          onClick={() => {
+            if (activeTab) void window.electron.browserToggleDevTools(activeTab.id);
+          }}>
+          <Code2 className="h-4 w-4" />
         </Button>
 
         <Button

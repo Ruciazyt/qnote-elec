@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { ExternalLink, Trash2, Loader2, Library } from "lucide-react";
+import { ExternalLink, Trash2, Loader2, Library, Upload } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { useToast } from "@/hooks/ui/use-toast";
 import type { BookmarkRow } from "./types";
 
 export function isBookmarkable(url: string): boolean {
@@ -19,6 +21,46 @@ export function bookmarkLabel(item: BookmarkRow): string {
   const title = item.title?.trim();
   if (title && !/^https?:\/\//i.test(title)) return title;
   return prettyHost(item.url);
+}
+
+function useBookmarkImport(onImported: () => Promise<void>) {
+  const { toast } = useToast();
+  const [importing, setImporting] = useState(false);
+
+  const startImport = async () => {
+    setImporting(true);
+    try {
+      const res = await window.electron.browserBookmarkImport();
+      if (!res.success) {
+        if (!res.canceled) {
+          toast({
+            title: "导入书签失败",
+            description: res.error ?? "未知错误",
+            variant: "destructive",
+          });
+        }
+        return;
+      }
+      await onImported();
+      const imported = res.imported ?? 0;
+      const skipped = res.skipped ?? 0;
+      toast({
+        title: imported > 0 ? `已导入 ${imported} 条书签` : "没有可导入的新书签",
+        description: skipped > 0 ? `跳过 ${skipped} 条重复或无效记录` : undefined,
+      });
+    } catch (err) {
+      console.error("导入书签失败", err);
+      toast({
+        title: "导入书签失败",
+        description: err instanceof Error ? err.message : String(err),
+        variant: "destructive",
+      });
+    } finally {
+      setImporting(false);
+    }
+  };
+
+  return { importing, startImport };
 }
 
 export function BookmarkList({
@@ -46,6 +88,11 @@ export function BookmarkList({
     void load();
   }, [load]);
 
+  const { importing, startImport } = useBookmarkImport(async () => {
+    await load();
+    onListChanged();
+  });
+
   const filtered = useMemo(() => {
     const kw = keyword.trim().toLowerCase();
     if (!kw) return items;
@@ -69,7 +116,7 @@ export function BookmarkList({
 
   return (
     <div className="flex flex-col h-full min-h-0">
-      <div className="px-3 py-2 border-b border-border/60 flex-shrink-0">
+      <div className="px-3 py-2 border-b border-border/60 flex-shrink-0 flex items-center gap-1.5">
         <Input
           value={keyword}
           onChange={(e) => setKeyword(e.target.value)}
@@ -77,6 +124,20 @@ export function BookmarkList({
           spellCheck={false}
           className="h-7 text-xs"
         />
+        <Button
+          variant="ghost"
+          size="icon"
+          className="h-7 w-7 shrink-0"
+          disabled={importing}
+          title="导入书签（Chrome / Edge 的 Bookmarks 文件或导出的 HTML）"
+          aria-label="导入书签"
+          onClick={() => void startImport()}>
+          {importing ? (
+            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+          ) : (
+            <Upload className="h-3.5 w-3.5" />
+          )}
+        </Button>
       </div>
 
       <div className="flex-1 min-h-0 overflow-y-auto">

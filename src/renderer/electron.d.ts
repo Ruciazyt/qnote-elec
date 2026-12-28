@@ -349,6 +349,7 @@ interface ElectronAPI {
     tabId: string,
     action: "back" | "forward" | "reload" | "stop"
   ) => Promise<void>;
+  browserToggleDevTools: (tabId?: string) => Promise<void>;
   browserSetBounds: (bounds: {
     x: number;
     y: number;
@@ -378,6 +379,26 @@ interface ElectronAPI {
   browserBookmarkRemove: (url: string) => Promise<{ success: boolean; error?: string }>;
   browserBookmarkDelete: (id: number) => Promise<boolean>;
   browserBookmarkClear: () => Promise<boolean>;
+  browserBookmarkImport: () => Promise<import("./pages/browser/types").BookmarkImportResult>;
+  browserExtensionList: () => Promise<import("./pages/browser/types").BrowserExtensionItem[]>;
+  browserExtensionAdd: () => Promise<import("./pages/browser/types").BrowserExtensionActionResult>;
+  browserExtensionRemove: (
+    dirPath: string
+  ) => Promise<import("./pages/browser/types").BrowserExtensionActionResult>;
+  browserExtensionSetEnabled: (
+    dirPath: string,
+    enabled: boolean
+  ) => Promise<import("./pages/browser/types").BrowserExtensionActionResult>;
+  browserExtensionReload: (
+    dirPath: string
+  ) => Promise<import("./pages/browser/types").BrowserExtensionActionResult>;
+  browserExtensionActionState: (
+    tabId: number
+  ) => Promise<import("./pages/browser/types").BrowserExtensionActionInfo[]>;
+  browserExtensionActionActivate: (
+    payload: import("./pages/browser/types").BrowserExtensionActionActivatePayload
+  ) => Promise<boolean>;
+  onBrowserExtensionActionsUpdated: (callback: () => void) => () => void;
 
   pluginList: () => Promise<import("@shared/plugin/manifest/pluginTypes").PluginRecord[]>;
   pluginImport: (dirPath: string) => Promise<import("@shared/plugin/manifest/pluginTypes").PluginImportResult>;

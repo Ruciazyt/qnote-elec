@@ -9,6 +9,7 @@ import {
   closeTab,
   loadUrl,
   navigate,
+  toggleDevTools,
   setBounds,
   setBrowserVisible,
   borrowBrowserSurface,
@@ -71,6 +72,10 @@ export function registerBrowserHandlers(win: Electron.BrowserWindow | null) {
 
   ipcMain.handle("browser:navigate", (_event, tabId: string, action: BrowserNavigateAction) => {
     navigate(tabId, action);
+  });
+
+  ipcMain.handle("browser:toggle-dev-tools", (_event, tabId?: string) => {
+    toggleDevTools(typeof tabId === "string" ? tabId : undefined);
   });
 
   ipcMain.handle(

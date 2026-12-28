@@ -53,6 +53,12 @@ import {
 } from "./core/todo/reminderScheduler";
 import { registerBrowserHandlers, teardownBrowserHandlers } from "./handlers/browser/browserHandlers";
 import { registerBookmarkHandlers } from "./handlers/browser/bookmarkHandlers";
+import { registerBrowserExtensionHandlers } from "./handlers/browser/browserExtensionHandlers";
+import { initBrowserExtensions } from "./core/window/browser/browserExtensions";
+import {
+  initBrowserChromeExtensions,
+  attachBrowserShortcutListener,
+} from "./core/window/browser/browserChromeExtensions";
 import { registerShortcutHandlers } from "./handlers/shortcut/shortcutHandlers";
 import { registerUpdateHandlers } from "./handlers/update/updateHandlers";
 import { initUpdater } from "./core/update/updater";
@@ -203,6 +209,7 @@ function registerIpcHandlers() {
   registerIslandHandlers(fileWriter);
   registerTodoHandlers(DB);
   registerBookmarkHandlers(DB);
+  registerBrowserExtensionHandlers();
   registerShortcutHandlers(DB);
   registerAsrHandlers();
   registerUpdateHandlers();
@@ -513,6 +520,18 @@ void app
         }
 
         try {
+          initBrowserChromeExtensions();
+        } catch (chromeExtErr) {
+          log.error("[browser-ext] 扩展运行时初始化失败", chromeExtErr);
+        }
+
+        try {
+          await initBrowserExtensions(DB);
+        } catch (browserExtErr) {
+          log.error("[browser-ext] 初始化失败", browserExtErr);
+        }
+
+        try {
           const islandSettings = await configManager.getIslandSettings();
           const island = IslandWindow.getInstance();
           island.setEnabled(islandSettings.enabled);
@@ -561,6 +580,7 @@ void app
       initUpdater();
 
       createMainWindow();
+      attachBrowserShortcutListener(getMainWindow());
 
       try {
         stickyNoteManager.restoreAll();

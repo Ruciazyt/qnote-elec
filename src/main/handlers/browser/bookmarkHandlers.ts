@@ -1,5 +1,10 @@
-import { ipcMain } from "electron";
+import { dialog, ipcMain } from "electron";
+import { readFile } from "fs/promises";
+import path from "path";
 import { log } from "../../core/system/log";
+import { getMainWindow } from "../../core/window/mainWindow";
+import { normalizeBookmarkEntries, parseBookmarkFile, type ParsedBookmark } from "./bookmarkImport";
+import { isBookmarkableUrl, normalizeUrl } from "./bookmarkUtils";
 
 export interface BookmarkRow {
   id: number;
@@ -9,20 +14,44 @@ export interface BookmarkRow {
   updated_at: string;
 }
 
-function isBookmarkableUrl(url: unknown): url is string {
-  return typeof url === "string" && /^https?:\/\//i.test(url.trim());
+export interface BookmarkImportResult {
+  success: boolean;
+  error?: string;
+  canceled?: boolean;
+  imported?: number;
+  skipped?: number;
+  total?: number;
 }
 
-function normalizeUrl(url: string): string {
-  const trimmed = url.trim();
-  try {
-    const parsed = new URL(trimmed);
-    if (parsed.pathname === "/" && !parsed.search && !parsed.hash) {
-      return `${parsed.origin}/`;
-    }
-  } catch {
+const IMPORT_BATCH_SIZE = 200;
+
+async function importBookmarkEntries(DB: any, parsed: ParsedBookmark[]): Promise<BookmarkImportResult> {
+  const existingRows = (await DB("browser_bookmark").pluck("url")) as string[];
+  const known = new Set(existingRows.map((url) => normalizeUrl(url)));
+  const fresh = parsed.filter((item) => !known.has(item.url));
+  for (const item of fresh) known.add(item.url);
+
+  if (fresh.length > 0) {
+    const now = new Date();
+    await DB.transaction(async (trx: any) => {
+      for (let i = 0; i < fresh.length; i += IMPORT_BATCH_SIZE) {
+        const chunk = fresh.slice(i, i + IMPORT_BATCH_SIZE).map((item) => ({
+          title: item.title,
+          url: item.url,
+          created_at: now,
+          updated_at: now,
+        }));
+        await trx("browser_bookmark").insert(chunk);
+      }
+    });
   }
-  return trimmed;
+
+  return {
+    success: true,
+    total: parsed.length,
+    imported: fresh.length,
+    skipped: parsed.length - fresh.length,
+  };
 }
 
 export function registerBookmarkHandlers(DB: any) {
@@ -119,6 +148,57 @@ export function registerBookmarkHandlers(DB: any) {
     } catch (err) {
       log.error("bookmark:clear error:", err);
       return false;
+    }
+  });
+
+  ipcMain.handle("browser:bookmarks-tree", async () => {
+    try {
+      const rows = (await DB("browser_bookmark")
+        .select("*")
+        .orderBy("created_at", "desc")) as BookmarkRow[];
+      return [
+        {
+          id: "0",
+          title: "",
+          children: [
+            {
+              id: "1",
+              parentId: "0",
+              title: "收藏夹",
+              children: rows.map((row) => ({
+                id: `bm-${row.id}`,
+                parentId: "1",
+                title: row.title || row.url,
+                url: row.url,
+              })),
+            },
+          ],
+        },
+      ];
+    } catch (err) {
+      log.error("browser:bookmarks-tree error:", err);
+      return [{ id: "0", title: "", children: [] }];
+    }
+  });
+
+  ipcMain.handle("bookmark:import", async (): Promise<BookmarkImportResult> => {
+    const win = getMainWindow();
+    const res = await dialog.showOpenDialog(win ?? null, {
+      title: "选择要导入的书签文件（Bookmarks 文件或 HTML）",
+      properties: ["openFile"],
+    });
+    const filePath = res.canceled ? undefined : res.filePaths[0];
+    if (!filePath) {
+      return { success: false, canceled: true };
+    }
+
+    try {
+      const content = await readFile(filePath, "utf8");
+      const parsed = parseBookmarkFile(content, path.basename(filePath));
+      return await importBookmarkEntries(DB, normalizeBookmarkEntries(parsed));
+    } catch (err) {
+      log.error("bookmark:import error:", err);
+      return { success: false, error: err instanceof Error ? err.message : String(err) };
     }
   });
 
