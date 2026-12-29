@@ -444,6 +444,7 @@ async function createPluginTable(DB: Knex): Promise<void> {
       table.string("origin").notNullable().defaultTo("local");
       table.integer("enabled").notNullable().defaultTo(1);
       table.string("confirmed_manifest_hash").notNullable().defaultTo("");
+      table.integer("assigned_port");
       table.integer("sort_order").notNullable().defaultTo(0);
       table.timestamp("created_at").defaultTo(DB.fn.now());
       table.timestamp("updated_at").defaultTo(DB.fn.now());
@@ -491,6 +492,12 @@ async function migratePluginSchema(DB: Knex): Promise<void> {
     await ensureTable(DB, "plugin", createPluginTable);
     await ensureTable(DB, "plugin_setting", createPluginSettingTable);
     await ensureTable(DB, "plugin_grant", createPluginGrantTable);
+
+    if (!(await DB.schema.hasColumn("plugin", "assigned_port"))) {
+      await DB.schema.alterTable("plugin", (table: Knex.TableBuilder) => {
+        table.integer("assigned_port");
+      });
+    }
 
     await DB.raw("DROP TABLE IF EXISTS app_workspace");
   } catch (err) {

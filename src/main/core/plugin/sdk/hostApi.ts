@@ -6,9 +6,11 @@ import {
 } from "../permissions/capabilities";
 import { describeCapabilityEntries } from "../../../../shared/plugin/permissions/pluginCapabilities";
 import { isGrantActive } from "../permissions/pluginGrants";
+import type { Knex } from "knex";
 import type { PluginSettingContribution } from "../../../../shared/plugin/manifest/pluginTypes";
 import type { PluginRpcHost, RpcSession } from "./rpcServer";
-import type { PluginManager } from "../runtime/pluginManager";
+import type { PluginCatalog } from "../catalog/pluginCatalog";
+import type { PluginCommandRegistry } from "../runtime/commandRegistry";
 import {
   chatWithAi,
   createNote,
@@ -55,14 +57,29 @@ function coerceSettingValue(
   return raw;
 }
 
+export interface PluginHostApiBridge {
+  notify(pluginId: string, level: string, message: string): void;
+  log(pluginId: string, level: string, message: string): void;
+  touch(pluginId: string): void;
+  executeCommand(command: string): Promise<unknown>;
+}
+
+export interface PluginHostApiDeps {
+  DB: Knex;
+  catalog: Pick<PluginCatalog, "currentCapabilities">;
+  commands: Pick<PluginCommandRegistry, "list">;
+  bridge: PluginHostApiBridge;
+}
+
 export class PluginHostApi implements PluginRpcHost {
-  constructor(private readonly manager: PluginManager) {}
+  constructor(private readonly deps: PluginHostApiDeps) {}
 
   async handlePluginCall(
     session: RpcSession,
     method: string,
     params: Record<string, unknown>
   ): Promise<unknown> {
+    this.deps.bridge.touch(session.pluginId);
     switch (method) {
       case "qnote.plugin.info":
         return {
@@ -76,14 +93,14 @@ export class PluginHostApi implements PluginRpcHost {
         const level = String(params.level ?? "info");
         const message = String(params.message ?? "");
         if (!message) throw denied("通知内容不能为空");
-        this.manager.notifyPlugin(session.pluginId, level, message);
+        this.deps.bridge.notify(session.pluginId, level, message);
         return { ok: true };
       }
 
       case "qnote.log": {
         const level = String(params.level ?? "info");
         const message = String(params.message ?? "");
-        this.manager.logFromPlugin(session.pluginId, level, message);
+        this.deps.bridge.log(session.pluginId, level, message);
         return { ok: true };
       }
 
@@ -99,10 +116,10 @@ export class PluginHostApi implements PluginRpcHost {
         return { ok: true };
 
       case "qnote.commands.list":
-        return { items: this.manager.listCommands() };
+        return { items: this.deps.commands.list() };
 
       case "qnote.commands.execute":
-        return await this.manager.executeCommand(String(params.command ?? ""));
+        return await this.deps.bridge.executeCommand(String(params.command ?? ""));
 
       case "qnote.todos.list":
         return await this.listTodos(session, params);
@@ -153,14 +170,14 @@ export class PluginHostApi implements PluginRpcHost {
     request: CapabilityRequest,
     method: string
   ): Promise<void> {
-    const declared = await this.manager.currentCapabilities(session.pluginId);
+    const declared = await this.deps.catalog.currentCapabilities(session.pluginId);
     const decision = checkCapability(
       declared ?? session.manifest.capabilities,
       request
     );
     if (!decision.allowed) {
       const reason = decision.reason ?? "没有权限";
-      this.manager.logFromPlugin(
+      this.deps.bridge.log(
         session.pluginId,
         "error",
         `${reason}，拒绝调用 ${method}`
@@ -170,7 +187,7 @@ export class PluginHostApi implements PluginRpcHost {
 
     const grantKey = grantKeyForRequest(request);
     const active = await isGrantActive(
-      this.manager.DB,
+      this.deps.DB,
       session.pluginId,
       grantKey
     );
@@ -180,7 +197,7 @@ export class PluginHostApi implements PluginRpcHost {
       describeCapabilityEntries(session.manifest.capabilities).find(
         (entry) => entry.key === grantKey
       )?.detail ?? grantKey;
-    this.manager.logFromPlugin(
+    this.deps.bridge.log(
       session.pluginId,
       "error",
       `权限「${label}」已被撤销，拒绝调用 ${method}`
@@ -208,7 +225,7 @@ export class PluginHostApi implements PluginRpcHost {
     if (!this.declaredSettings(session).has(key)) {
       throw denied(`这个插件没有声明设置项 ${key}`);
     }
-    const row = await this.manager.DB("plugin_setting")
+    const row = await this.deps.DB("plugin_setting")
       .where("plugin_id", session.pluginId)
       .where("key", key)
       .first();
@@ -243,18 +260,18 @@ export class PluginHostApi implements PluginRpcHost {
       }
     }
     const text = value === null || value === undefined ? null : String(value);
-    const existing = await this.manager.DB("plugin_setting")
+    const existing = await this.deps.DB("plugin_setting")
       .where("plugin_id", session.pluginId)
       .where("key", key)
       .first();
     if (existing) {
-      await this.manager.DB("plugin_setting")
+      await this.deps.DB("plugin_setting")
         .where("plugin_id", session.pluginId)
         .where("key", key)
         .update({ value: text });
       return;
     }
-    await this.manager.DB("plugin_setting").insert({
+    await this.deps.DB("plugin_setting").insert({
       plugin_id: session.pluginId,
       key,
       value: text,
@@ -270,7 +287,7 @@ export class PluginHostApi implements PluginRpcHost {
       { kind: "data", area: "todos", access: "read" },
       "qnote.todos.list"
     );
-    return await this.run(() => listTodos(this.manager.DB, params));
+    return await this.run(() => listTodos(this.deps.DB, params));
   }
 
   private async createTodo(
@@ -282,7 +299,7 @@ export class PluginHostApi implements PluginRpcHost {
       { kind: "data", area: "todos", access: "write" },
       "qnote.todos.create"
     );
-    return await this.run(() => createTodo(this.manager.DB, params));
+    return await this.run(() => createTodo(this.deps.DB, params));
   }
 
   private async updateTodo(
@@ -294,7 +311,7 @@ export class PluginHostApi implements PluginRpcHost {
       { kind: "data", area: "todos", access: "write" },
       "qnote.todos.update"
     );
-    return await this.run(() => updateTodo(this.manager.DB, params));
+    return await this.run(() => updateTodo(this.deps.DB, params));
   }
 
   private async listNotes(
@@ -366,7 +383,7 @@ export class PluginHostApi implements PluginRpcHost {
       { kind: "data", area: "clipboard", access: "read" },
       "qnote.clipboard.list"
     );
-    return await this.run(() => listClipboard(this.manager.DB, params));
+    return await this.run(() => listClipboard(this.deps.DB, params));
   }
 
   private async chat(

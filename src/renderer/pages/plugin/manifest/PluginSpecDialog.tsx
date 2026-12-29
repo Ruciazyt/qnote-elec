@@ -100,11 +100,18 @@ export function PluginSpecDialog({ open, onClose }: PluginSpecDialogProps) {
                 点「停止」才结束；输出实时显示在运行控制台。
               </li>
               <li>
-                <code className="font-mono text-xs">preview</code> 三选一：
+                <code className="font-mono text-xs">preview</code> 四选一：
                 <code className="font-mono text-xs">{"{ \"type\": \"port\", \"port\": 7799 }"}</code>{" "}
+                <code className="font-mono text-xs">{"{ \"type\": \"host-port\" }"}</code>{" "}
                 <code className="font-mono text-xs">{"{ \"type\": \"url\", \"url\": \"http://...\" }"}</code>{" "}
                 <code className="font-mono text-xs">{"{ \"type\": \"path\", \"path\": \"dist/index.html\" }"}</code>。
                 相对路径按插件根目录解析。
+              </li>
+              <li>
+                <code className="font-mono text-xs">host-port</code> 由 QNote 分配空闲端口，
+                启动时用 <code className="font-mono text-xs">QNOTE_PORT</code> 与{" "}
+                <code className="font-mono text-xs">QNOTE_HOST=127.0.0.1</code> 告诉插件；
+                进程自己监听这个端口，就绪后页面自动打开。
               </li>
             </ul>
           </div>

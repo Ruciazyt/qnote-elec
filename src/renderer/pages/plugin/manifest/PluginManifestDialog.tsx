@@ -21,7 +21,7 @@ import type {
   PluginRuntimeConfig,
 } from "@shared/plugin/manifest/pluginTypes";
 
-export type PluginPreviewType = "none" | "port" | "url" | "path";
+export type PluginPreviewType = "none" | "port" | "host-port" | "url" | "path";
 
 export interface PluginManifestForm {
   id: string;
@@ -91,8 +91,10 @@ function buildPreview(
   type: PluginPreviewType,
   value: string
 ): PluginPreviewSpec | undefined {
+  if (type === "none") return undefined;
+  if (type === "host-port") return { type: "host-port" };
   const text = value.trim();
-  if (type === "none" || !text) return undefined;
+  if (!text) return undefined;
   if (type === "port") {
     const port = parsePortText(text);
     return port ? { type: "port", port } : undefined;
@@ -146,7 +148,9 @@ export function PluginManifestDialog({
   const versionValid = Boolean(parseSemver(draft.version.trim()));
   const hasRuntime = Boolean(draft.command.trim()) || Boolean(preview);
   const previewValid =
-    draft.previewType === "none" ? true : Boolean(preview);
+    draft.previewType === "none" || draft.previewType === "host-port"
+      ? true
+      : Boolean(preview);
   const canSave =
     idValid &&
     versionValid &&
@@ -316,6 +320,7 @@ export function PluginManifestDialog({
                 }>
                 <option value="none">不预览</option>
                 <option value="port">端口</option>
+                <option value="host-port">宿主分配端口</option>
                 <option value="url">网址</option>
                 <option value="path">相对路径</option>
               </select>
@@ -326,13 +331,17 @@ export function PluginManifestDialog({
                 id="mf-preview-value"
                 value={draft.previewValue}
                 onChange={(e) => set("previewValue", e.target.value)}
-                disabled={draft.previewType === "none"}
+                disabled={
+                  draft.previewType === "none" || draft.previewType === "host-port"
+                }
                 placeholder={
                   draft.previewType === "port"
                     ? "7799"
                     : draft.previewType === "url"
                       ? "http://127.0.0.1:7799/"
-                      : "dist/index.html"
+                      : draft.previewType === "host-port"
+                        ? "由 QNote 分配，不用填"
+                        : "dist/index.html"
                 }
                 className="font-mono text-xs"
               />
@@ -340,6 +349,7 @@ export function PluginManifestDialog({
           </div>
           <p className="text-[11px] text-muted-foreground leading-relaxed">
             端口会自动打开 http://127.0.0.1:端口/；相对路径按插件根目录解析。
+            宿主分配端口由 QNote 挑一个空闲端口，启动时用 QNOTE_PORT 与 QNOTE_HOST 告诉插件。
           </p>
 
           <div className="space-y-1.5">

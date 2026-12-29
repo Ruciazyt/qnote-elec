@@ -4,8 +4,33 @@ import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { createElectronStub } from "@/test/electron-stub";
 import PluginsPage from "./PluginsPage";
+import type { PluginRecord } from "@shared/plugin/manifest/pluginTypes";
 
-const MARKET_PLUGIN = {
+const MANIFEST = JSON.stringify({
+  id: "local.web",
+  name: "编排台",
+  version: "1.2.0",
+  publisher: "local",
+  engines: { qnote: "^2.0.0" },
+  runtime: { command: "node server.mjs", preview: { type: "port", port: 7788 } },
+});
+
+const WEB: PluginRecord = {
+  localId: 1,
+  id: "local.web",
+  name: "编排台",
+  version: "1.2.0",
+  publisher: "local",
+  path: "D:\\plugins\\web",
+  manifestStatus: "ready",
+  manifestText: MANIFEST,
+  command: "node server.mjs",
+  origin: "local",
+  enabled: true,
+  runtime: { command: "node server.mjs", preview: { type: "port", port: 7788 } },
+};
+
+const MARKET_APP = {
   id: "app_1",
   name: "行程地图",
   description: "别人做的插件",
@@ -16,10 +41,7 @@ const MARKET_PLUGIN = {
     version: "1.3.0",
     publisher: "someone",
     engines: { qnote: "^2.0.0" },
-    runtime: {
-      command: "node server.mjs",
-      preview: { type: "port", port: 7800 },
-    },
+    runtime: { command: "node server.mjs", preview: { type: "port", port: 7800 } },
   }),
   repoUrl: "",
   tags: "",
@@ -28,18 +50,19 @@ const MARKET_PLUGIN = {
   updatedAt: 0,
 };
 
-const IMPORTED = {
+const IMPORTED: PluginRecord = {
   localId: 9,
   id: "market.travel-map",
   name: "行程地图",
   version: "1.3.0",
   publisher: "someone",
   path: "D:\\plugins\\travel-map",
-  status: "ready",
-  manifestText: MARKET_PLUGIN.manifest,
+  manifestStatus: "ready",
+  manifestText: MARKET_APP.manifest,
   command: "node server.mjs",
   origin: "market",
   enabled: true,
+  runtime: { command: "node server.mjs", preview: { type: "port", port: 7800 } },
 };
 
 function renderPage(initialEntries: string[] = ["/plugins"]) {
@@ -50,16 +73,17 @@ function renderPage(initialEntries: string[] = ["/plugins"]) {
   );
 }
 
-function setup(plugins: unknown[] = []) {
+function setup(plugins: PluginRecord[] = []) {
   let imported = false;
-  const pluginList = vi.fn(async () => (imported ? [IMPORTED] : plugins));
+  const pluginList = vi.fn(async () => (imported ? [...plugins, IMPORTED] : plugins));
   const pluginRuntimeStates = vi.fn(async () => []);
-  const cloudGetConfig = vi.fn(async () => ({ backend: "local", catalog: null, lastCheck: null }));
-  const cloudListApps = vi.fn(async () => ({
+  const pluginCapacity = vi.fn(async () => ({ limit: 3, running: 0 }));
+  const pluginSurfaceOpen = vi.fn(async () => ({
     ok: true,
-    data: { apps: [MARKET_PLUGIN], total: 1 },
+    url: "http://127.0.0.1:7788/",
+    display: "http://127.0.0.1:7788/",
   }));
-  const pluginPickDir = vi.fn(async () => "D:\\plugins\\travel-map");
+  const pluginSurfaceClose = vi.fn(async () => undefined);
   const dialogOpen = vi.fn(async () => ({ ok: true }));
   const pluginImportFromMarket = vi.fn(async () => {
     imported = true;
@@ -69,157 +93,107 @@ function setup(plugins: unknown[] = []) {
   window.electron = createElectronStub({
     pluginList,
     pluginRuntimeStates,
-    cloudGetConfig,
-    cloudListApps,
-    pluginPickDir,
-    pluginImportFromMarket,
+    pluginCapacity,
+    pluginSurfaceOpen,
+    pluginSurfaceClose,
+    pluginSurfaceVisible: vi.fn(async () => undefined),
+    pluginSurfaceBounds: vi.fn(async () => undefined),
+    pluginLogs: vi.fn(async () => []),
     dialogOpen,
-    cloudMarkPulled: vi.fn(async () => true),
+    pluginImportFromMarket,
+    pluginPickDir: vi.fn(async () => "D:\\plugins\\travel-map"),
+    cloudGetConfig: vi.fn(async () => ({ backend: "local", catalog: null, lastCheck: null })),
+    cloudListApps: vi.fn(async () => ({ ok: true, data: { apps: [MARKET_APP], total: 1 } })),
     cloudGetApp: vi.fn(async () => ({
       ok: true,
       data: { id: "app_1", name: "行程地图", bundle: "" },
     })),
+    cloudMarkPulled: vi.fn(async () => true),
     onPluginPluginsChanged: vi.fn(() => () => {}),
     onPluginRuntimeChanged: vi.fn(() => () => {}),
     onPluginLog: vi.fn(() => () => {}),
-    onPluginPreviewError: vi.fn(() => () => {}),
-    onPluginPreviewLoaded: vi.fn(() => () => {}),
+    onPluginSurfaceLoaded: vi.fn(() => () => {}),
+    onPluginSurfaceError: vi.fn(() => () => {}),
     onDialogMessage: vi.fn(() => () => {}),
-    pluginLogs: vi.fn(async () => []),
-    pluginPreviewBounds: vi.fn(async () => undefined),
   });
 
-  return { pluginList, pluginImportFromMarket, dialogOpen };
+  return { pluginList, pluginSurfaceOpen, pluginSurfaceClose, dialogOpen, pluginImportFromMarket };
 }
 
-describe("插件管理页", () => {
-  it("没有「本机插件」这个 tab", async () => {
-    setup();
+describe("插件页入口", () => {
+  it("进来不选中任何插件，首页直接是卡片", async () => {
+    const stub = setup([WEB]);
     renderPage();
 
-    await waitFor(() => expect(screen.getByText("插件管理")).toBeInTheDocument());
-    expect(screen.queryByText("本机插件")).toBeNull();
-    expect(
-      screen.getByRole("button", { name: /插件市场/ })
-    ).toBeInTheDocument();
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "打开 编排台" })).toBeInTheDocument()
+    );
+    expect(screen.queryByRole("button", { name: "返回插件列表" })).toBeNull();
+    expect(stub.pluginSurfaceOpen).not.toHaveBeenCalled();
   });
 
-  it("「插件管理」和「插件市场」是两个按钮，各自切到自己的面板", async () => {
-    setup();
+  it("点卡片进应用视图，并按本地号打开页面", async () => {
+    const stub = setup([WEB]);
     renderPage();
 
-    await waitFor(() => expect(screen.getByText("插件管理")).toBeInTheDocument());
-    const manage = screen.getByRole("button", { name: /插件管理/ });
-    const market = screen.getByRole("button", { name: /插件市场/ });
+    await userEvent.click(await screen.findByRole("button", { name: "打开 编排台" }));
 
-    expect(manage).toHaveAttribute("aria-pressed", "true");
-    expect(market).toHaveAttribute("aria-pressed", "false");
-
-    await userEvent.click(market);
-    await waitFor(() => expect(market).toHaveAttribute("aria-pressed", "true"));
-    expect(manage).toHaveAttribute("aria-pressed", "false");
-    expect(screen.getByText("行程地图")).toBeInTheDocument();
-
-    await userEvent.click(manage);
-    await waitFor(() => expect(manage).toHaveAttribute("aria-pressed", "true"));
-    expect(market).toHaveAttribute("aria-pressed", "false");
-    expect(screen.queryByText("行程地图")).toBeNull();
+    await waitFor(() => expect(stub.pluginSurfaceOpen).toHaveBeenCalledWith(1, undefined));
+    expect(screen.getByRole("button", { name: "返回插件列表" })).toBeInTheDocument();
   });
 
-  it("市场里拉到的插件落到左侧的插件列表里，并被选中", async () => {
-    setup();
+  it("带 plugin 参数进来直接进应用视图", async () => {
+    const stub = setup([WEB]);
+    renderPage(["/plugins?plugin=local.web"]);
+
+    await waitFor(() => expect(stub.pluginSurfaceOpen).toHaveBeenCalledWith(1, undefined));
+    expect(screen.queryByRole("button", { name: "打开 编排台" })).toBeNull();
+  });
+
+  it("返回首页后页面视图被关掉", async () => {
+    const stub = setup([WEB]);
     renderPage();
 
-    await waitFor(() => expect(screen.getByText("插件管理")).toBeInTheDocument());
-    await userEvent.click(screen.getByRole("button", { name: /插件市场/ }));
+    await userEvent.click(await screen.findByRole("button", { name: "打开 编排台" }));
+    await waitFor(() => expect(stub.pluginSurfaceOpen).toHaveBeenCalled());
+    await userEvent.click(screen.getByRole("button", { name: "返回插件列表" }));
 
-    await waitFor(() => expect(screen.getByText("行程地图")).toBeInTheDocument());
-    await userEvent.click(screen.getByRole("button", { name: "获取" }));
+    await waitFor(() => expect(stub.pluginSurfaceClose).toHaveBeenCalled());
+    expect(screen.getByRole("button", { name: "打开 编排台" })).toBeInTheDocument();
+  });
+});
 
-    await waitFor(() => {
-      const items = screen
-        .getAllByText("行程地图")
-        .map((el) => el.closest("button"))
-        .filter((el): el is HTMLButtonElement => Boolean(el));
-      expect(
-        items.some((el) => el.getAttribute("aria-current") === "true")
-      ).toBe(true);
-    });
+describe("插件市场", () => {
+  it("获取到的插件落到首页卡片上，不自动打开", async () => {
+    const stub = setup();
+    renderPage();
+
+    await userEvent.click(await screen.findByRole("button", { name: /插件市场/ }));
+    await userEvent.click(await screen.findByRole("button", { name: "获取" }));
+
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "打开 行程地图" })).toBeInTheDocument()
+    );
+    expect(screen.queryByRole("button", { name: "返回插件列表" })).toBeNull();
+    expect(stub.pluginSurfaceOpen).not.toHaveBeenCalled();
   });
 });
 
 describe("发布走独立弹框窗口", () => {
-  const PLUGIN = {
-    localId: 3,
-    id: "local.ichain",
-    name: "iChain Dev Console",
-    version: "1.2.0",
-    publisher: "local",
-    path: "D:\\lenovo\\gsc\\ichain-dev-console",
-    status: "ready",
-    origin: "local",
-    enabled: true,
-    command: "node server.mjs",
-    manifestText: JSON.stringify({
-      id: "local.ichain",
-      name: "iChain Dev Console",
-      version: "1.2.0",
-      publisher: "local",
-      engines: { qnote: "^2.0.0" },
-      runtime: {
-        command: "node server.mjs",
-        preview: { type: "port", port: 7788 },
-      },
-    }),
-  };
-
   it("点发布把清单交给弹框窗口", async () => {
-    const stub = setup([PLUGIN]);
+    const stub = setup([WEB]);
     renderPage();
 
-    await waitFor(() =>
-      expect(screen.getByText("iChain Dev Console")).toBeInTheDocument()
-    );
-    await userEvent.click(screen.getByText("iChain Dev Console"));
+    await userEvent.click(await screen.findByRole("button", { name: "打开 编排台" }));
     await userEvent.click(screen.getByRole("button", { name: "发布到插件市场" }));
 
     await waitFor(() => expect(stub.dialogOpen).toHaveBeenCalled());
     const context = stub.dialogOpen.mock.calls[0][0];
     expect(context.type).toBe("publish");
-    expect(context.payload.pluginId).toBe("local.ichain");
+    expect(context.payload.pluginId).toBe("local.web");
     expect(JSON.parse(context.payload.manifest).runtime.preview).toEqual({
       type: "port",
       port: 7788,
-    });
-  });
-});
-
-describe("侧栏入口", () => {
-  const WEB = {
-    localId: 1,
-    id: "local.web",
-    name: "web",
-    version: "1.0.0",
-    publisher: "local",
-    path: "D:\\plugins\\web",
-    status: "ready",
-    origin: "local",
-    enabled: true,
-  };
-
-  it("带 plugin 参数进来时选中对应插件", async () => {
-    setup([WEB]);
-    renderPage(["/plugins?plugin=local.web"]);
-
-    await waitFor(() => expect(screen.getAllByText("web").length).toBeGreaterThan(0));
-    await waitFor(() => {
-      const items = screen
-        .getAllByText("web")
-        .map((el) => el.closest("button"))
-        .filter((el): el is HTMLButtonElement => Boolean(el));
-      expect(
-        items.some((el) => el.getAttribute("aria-current") === "true")
-      ).toBe(true);
     });
   });
 });

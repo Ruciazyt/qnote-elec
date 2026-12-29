@@ -13,7 +13,8 @@ vi.mock("electron", () => ({
   },
 }));
 
-import { PluginManager } from "../runtime/pluginManager";
+import { PluginCatalog } from "../catalog/pluginCatalog";
+import { PluginCommandRegistry } from "../runtime/commandRegistry";
 import { PluginHostApi } from "./hostApi";
 import { syncPluginGrants, setPluginGrant } from "../permissions/pluginGrants";
 import { initToolContext } from "../../ai/toolContext";
@@ -106,10 +107,11 @@ async function createSchema(DB: Knex): Promise<void> {
 
 describe("宿主 API 面的权限判定", () => {
   let DB: Knex;
-  let manager: PluginManager;
+  let catalog: PluginCatalog;
   let api: PluginHostApi;
   let session: RpcSession;
   let noteRoot: string;
+  let logs: { pluginId: string; level: string; message: string }[];
 
   beforeEach(async () => {
     DB = knexFactory({
@@ -119,9 +121,21 @@ describe("宿主 API 面的权限判定", () => {
     });
     await createSchema(DB);
 
-    manager = new PluginManager(DB);
-    manager.setHostVersion("2.0.0");
-    api = new PluginHostApi(manager);
+    catalog = new PluginCatalog(DB, "2.0.0");
+    logs = [];
+    api = new PluginHostApi({
+      DB,
+      catalog,
+      commands: new PluginCommandRegistry(),
+      bridge: {
+        notify: () => {},
+        log: (pluginId, level, message) => {
+          logs.push({ pluginId, level, message });
+        },
+        touch: () => {},
+        executeCommand: async () => null,
+      },
+    });
 
     noteRoot = fs.mkdtempSync(path.join(os.tmpdir(), "qnote-plugin-notes-"));
     fs.writeFileSync(path.join(noteRoot, "方案.md"), "# 方案", "utf-8");
@@ -138,12 +152,12 @@ describe("宿主 API 面的权限判定", () => {
       manifest: MANIFEST,
       createdAt: Date.now(),
       connected: true,
+      callbackUrl: null,
     };
   });
 
   afterEach(async () => {
     vi.restoreAllMocks();
-    await manager.dispose();
     await DB.destroy();
     fs.rmSync(noteRoot, { recursive: true, force: true });
   });
@@ -168,13 +182,13 @@ describe("宿主 API 面的权限判定", () => {
         api.handlePluginCall(session, "qnote.notes.get", { path: "方案.md" })
       ).rejects.toThrow(/没有声明访问笔记的权限/);
 
-      const logs = manager.getLogs(PLUGIN_ID);
       expect(
         logs.some(
           (line) =>
-            line.stream === "stderr" &&
-            line.text.includes("没有声明访问笔记的权限") &&
-            line.text.includes("qnote.notes.get")
+            line.pluginId === PLUGIN_ID &&
+            line.level === "error" &&
+            line.message.includes("没有声明访问笔记的权限") &&
+            line.message.includes("qnote.notes.get")
         )
       ).toBe(true);
     });
@@ -216,11 +230,12 @@ describe("宿主 API 面的权限判定", () => {
         api.handlePluginCall(session, "qnote.notes.get", { path: "方案.md" })
       ).rejects.toThrow(/已被撤销/);
 
-      const logs = manager.getLogs(PLUGIN_ID);
       expect(
         logs.some(
           (line) =>
-            line.stream === "stderr" && line.text.includes("权限「读取笔记」已被撤销")
+            line.pluginId === PLUGIN_ID &&
+            line.level === "error" &&
+            line.message.includes("权限「读取笔记」已被撤销")
         )
       ).toBe(true);
     });

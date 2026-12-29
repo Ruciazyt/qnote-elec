@@ -414,11 +414,7 @@ interface ElectronAPI {
   pluginStart: (
     pluginId: string,
     confirmedManifestHash?: string
-  ) => Promise<{
-    ok: boolean;
-    error?: string;
-    needsConfirmation?: import("@shared/plugin/manifest/pluginTypes").StartConfirmation;
-  }>;
+  ) => Promise<import("@shared/plugin/manifest/pluginTypes").PluginStartResult>;
   pluginImportFromMarket: (
     dirPath: string,
     payload: import("@shared/plugin/manifest/pluginTypes").MarketImportPayload
@@ -462,14 +458,15 @@ interface ElectronAPI {
     key: string,
     value: unknown
   ) => Promise<{ ok: boolean; error?: string }>;
-  pluginPreviewLoad: (localId: number) => Promise<{
-    ok: boolean;
-    error?: string;
-    url?: string;
-    display?: string;
-  }>;
-  pluginPreviewVisible: (visible: boolean) => Promise<void>;
-  pluginPreviewBounds: (bounds: {
+  pluginCapacity: () => Promise<import("@shared/plugin/manifest/pluginTypes").PluginCapacityInfo>;
+  pluginSurfaceOpen: (
+    localId: number,
+    confirmedManifestHash?: string
+  ) => Promise<import("@shared/plugin/manifest/pluginTypes").PluginSurfaceOpenResult>;
+  pluginSurfaceClose: () => Promise<void>;
+  pluginSurfaceReload: () => Promise<import("@shared/plugin/manifest/pluginTypes").PluginSurfaceOpenResult>;
+  pluginSurfaceVisible: (visible: boolean) => Promise<void>;
+  pluginSurfaceBounds: (bounds: {
     x: number;
     y: number;
     width: number;
@@ -485,15 +482,15 @@ interface ElectronAPI {
   onPluginNotify: (
     callback: (payload: import("@shared/plugin/manifest/pluginTypes").PluginNotification) => void
   ) => () => void;
-  onPluginPreviewError: (
+  onPluginSurfaceError: (
     callback: (payload: {
       localId?: number;
       url: string;
       message: string;
     }) => void
   ) => () => void;
-  onPluginPreviewLoaded: (
-    callback: (payload: { localId?: number }) => void
+  onPluginSurfaceLoaded: (
+    callback: (payload: { localId?: number; url: string; display: string }) => void
   ) => () => void;
 
   dialogOpen: (context: {

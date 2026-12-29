@@ -1,5 +1,6 @@
 export type PluginPreviewSpec =
   | { type: "port"; port: number }
+  | { type: "host-port" }
   | { type: "url"; url: string }
   | { type: "path"; path: string };
 
@@ -108,7 +109,7 @@ export interface PluginRecord {
   publisher: string;
   description?: string;
   path: string;
-  status: PluginStatus;
+  manifestStatus: PluginStatus;
   manifestText?: string;
   command?: string;
   preview?: string;
@@ -116,26 +117,51 @@ export interface PluginRecord {
   origin: PluginOrigin;
   enabled: boolean;
   confirmedManifestHash?: string;
+  assignedPort?: number;
   runtime?: PluginRuntimeConfig;
   capabilities?: PluginCapabilities;
   contributes?: PluginContributes;
 }
 
-export type PluginRunStatus =
-  | "inactive"
-  | "activating"
-  | "active"
-  | "deactivating"
-  | "failed";
+export type PluginRunState =
+  | "stopped"
+  | "starting"
+  | "ready"
+  | "stopping"
+  | "failed"
+  | "sleeping";
 
 export interface PluginRuntimeState {
   pluginId: string;
-  status: PluginRunStatus;
+  state: PluginRunState;
   pid?: number;
+  port?: number;
   exitCode?: number;
   startedAt?: number;
   endedAt?: number;
   error?: string;
+  detail?: string;
+}
+
+export interface PluginStartResult {
+  ok: boolean;
+  error?: string;
+  needsConfirmation?: StartConfirmation;
+  state?: PluginRuntimeState;
+}
+
+export interface PluginSurfaceOpenResult {
+  ok: boolean;
+  error?: string;
+  needsConfirmation?: StartConfirmation;
+  pending?: boolean;
+  url?: string;
+  display?: string;
+}
+
+export interface PluginCapacityInfo {
+  limit: number;
+  running: number;
 }
 
 export interface PluginGrantRecord {

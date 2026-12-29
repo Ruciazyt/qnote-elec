@@ -39,6 +39,10 @@ export function parsePluginPreview(value: unknown): PluginPreviewSpec | null {
     return null;
   }
 
+  if (source.type === "host-port") {
+    return { type: "host-port" };
+  }
+
   if (source.type === "url") {
     if (typeof source.url !== "string") return null;
     const url = source.url.trim();
@@ -56,9 +60,15 @@ export function parsePluginPreview(value: unknown): PluginPreviewSpec | null {
   return null;
 }
 
-export function pluginPreviewAddress(spec: PluginPreviewSpec | undefined): string | undefined {
+export function pluginPreviewAddress(
+  spec: PluginPreviewSpec | undefined,
+  assignedPort?: number
+): string | undefined {
   if (!spec) return undefined;
   if (spec.type === "port") return previewPortUrl(spec.port);
+  if (spec.type === "host-port") {
+    return assignedPort ? previewPortUrl(assignedPort) : undefined;
+  }
   if (spec.type === "url") return spec.url;
   return undefined;
 }
@@ -66,6 +76,7 @@ export function pluginPreviewAddress(spec: PluginPreviewSpec | undefined): strin
 export function previewToDraftText(spec: PluginPreviewSpec | undefined): string {
   if (!spec) return "";
   if (spec.type === "port") return String(spec.port);
+  if (spec.type === "host-port") return "";
   if (spec.type === "url") return spec.url;
   return spec.path;
 }

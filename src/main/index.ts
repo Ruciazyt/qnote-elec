@@ -67,18 +67,13 @@ import { registerAsrHandlers } from "./handlers/ai/asrHandlers";
 import {
   registerPluginHandlers,
   teardownPluginHandlers,
-  resolvePluginDir,
-} from "./handlers/plugin/runtime/pluginHandlers";
+  getPluginHost,
+} from "./handlers/plugin/pluginHandlers";
 import { registerDialogHandlers } from "./handlers/plugin/dialog/dialogHandlers";
 import { dialogWindowManager } from "./core/window/plugin/dialog/dialogWindow";
 import { registerCloudHandlers } from "./handlers/cloud/cloudHandlers";
 import { initCloudStorage } from "../database/cloud/cloudManager";
-import {
-  registerPluginPreviewScheme,
-  initPluginPreviewProtocol,
-  attachPluginPreview,
-  disposePluginPreview,
-} from "./core/window/plugin/runtime/pluginPreview";
+import { registerPluginSurfaceScheme } from "./core/plugin/surface/pluginSurface";
 import { createMainWindow, getMainWindow, showMainWindow, createTray } from "./core/window/index";
 import { ClipboardPopupWindow } from "./core/window/clipboard/clipboardPopup";
 import { IslandWindow } from "./core/window/island/island";
@@ -152,7 +147,7 @@ if (!app.isPackaged || process.env.QNOTE_REMOTE_DEBUG_PORT) {
 
 app.commandLine.appendSwitch("disable-features", "Autofill");
 
-registerPluginPreviewScheme();
+registerPluginSurfaceScheme();
 
 const existingFeatures = app.commandLine.getSwitchValue("enable-features");
 app.commandLine.appendSwitch(
@@ -223,8 +218,7 @@ function registerWindowScopedHandlers() {
   registerDatabaseTransferHandlers(DB, win);
   registerBrowserHandlers(win);
 
-  attachPluginPreview(win);
-  initPluginPreviewProtocol(resolvePluginDir);
+  getPluginHost()?.attachSurface(win);
 
   const broadcastToOthers = (
     senderId: number,
@@ -406,7 +400,6 @@ app.on("will-quit", () => {
   teardownBrowserHandlers();
 
   teardownPluginHandlers();
-  disposePluginPreview();
   dialogWindowManager.dispose();
 
   tray?.destroy();

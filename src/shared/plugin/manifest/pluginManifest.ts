@@ -288,7 +288,7 @@ function parseRuntime(value: unknown): { runtime?: PluginRuntimeConfig; error?: 
     if (!preview) {
       return {
         error:
-          'runtime.preview 必须是 { "type": "port", "port": 7799 } / { "type": "url", "url": "..." } / { "type": "path", "path": "..." } 三选一',
+          'runtime.preview 必须是 { "type": "port", "port": 7799 } / { "type": "host-port" } / { "type": "url", "url": "..." } / { "type": "path", "path": "..." } 四选一',
       };
     }
     runtime.preview = preview;

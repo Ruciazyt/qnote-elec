@@ -9,7 +9,7 @@ import {
 import { parseLegacyPreview } from "../../../../shared/plugin/manifest/pluginPreview";
 import { buildPluginCommandLine } from "../../../../shared/plugin/manifest/pluginManifest";
 import type { PluginManifest, PluginRuntimeConfig } from "../../../../shared/plugin/manifest/pluginTypes";
-import { readPluginRecord } from "../runtime/pluginManager";
+import { readPluginRecord } from "../catalog/pluginRecord";
 
 export interface LegacyMigrationResult {
   migrated: number;

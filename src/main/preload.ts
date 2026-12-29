@@ -507,11 +507,15 @@ contextBridge.exposeInMainWorld("electron", {
     ipcRenderer.invoke("plugin:get-settings", pluginId),
   pluginSetSetting: (pluginId: string, key: string, value: unknown) =>
     ipcRenderer.invoke("plugin:set-setting", pluginId, key, value),
-  pluginPreviewLoad: (localId: number) =>
-    ipcRenderer.invoke("plugin:preview-load", localId),
-  pluginPreviewVisible: (visible: boolean) => ipcRenderer.invoke("plugin:preview-visible", visible),
-  pluginPreviewBounds: (bounds: { x: number; y: number; width: number; height: number }) =>
-    ipcRenderer.invoke("plugin:preview-bounds", bounds),
+  pluginCapacity: () => ipcRenderer.invoke("plugin:capacity"),
+  pluginSurfaceOpen: (localId: number, confirmedManifestHash?: string) =>
+    ipcRenderer.invoke("plugin:surface-open", localId, confirmedManifestHash),
+  pluginSurfaceClose: () => ipcRenderer.invoke("plugin:surface-close"),
+  pluginSurfaceReload: () => ipcRenderer.invoke("plugin:surface-reload"),
+  pluginSurfaceVisible: (visible: boolean) =>
+    ipcRenderer.invoke("plugin:surface-visible", visible),
+  pluginSurfaceBounds: (bounds: { x: number; y: number; width: number; height: number }) =>
+    ipcRenderer.invoke("plugin:surface-bounds", bounds),
   onPluginPluginsChanged: (callback: (plugins: any[]) => void) => {
     const listener = (_event: unknown, projects: any[]) => callback(projects);
     ipcRenderer.on("plugin:plugins-changed", listener);
@@ -537,15 +541,15 @@ contextBridge.exposeInMainWorld("electron", {
     ipcRenderer.on("plugin:notify", listener);
     return () => ipcRenderer.removeListener("plugin:notify", listener);
   },
-  onPluginPreviewError: (callback: (payload: any) => void) => {
+  onPluginSurfaceError: (callback: (payload: any) => void) => {
     const listener = (_event: unknown, payload: any) => callback(payload);
-    ipcRenderer.on("plugin:preview-error", listener);
-    return () => ipcRenderer.removeListener("plugin:preview-error", listener);
+    ipcRenderer.on("plugin:surface-error", listener);
+    return () => ipcRenderer.removeListener("plugin:surface-error", listener);
   },
-  onPluginPreviewLoaded: (callback: (payload: any) => void) => {
+  onPluginSurfaceLoaded: (callback: (payload: any) => void) => {
     const listener = (_event: unknown, payload: any) => callback(payload);
-    ipcRenderer.on("plugin:preview-loaded", listener);
-    return () => ipcRenderer.removeListener("plugin:preview-loaded", listener);
+    ipcRenderer.on("plugin:surface-loaded", listener);
+    return () => ipcRenderer.removeListener("plugin:surface-loaded", listener);
   },
 
   dialogOpen: (context: { type: string; payload?: Record<string, unknown> }) =>
