@@ -300,10 +300,10 @@ src/renderer/pages/<功能>/       ← home/ notes/ settings/ todo/ browser/ ski
 | 渲染层页面（路由级） | `src/renderer/pages/<功能>/`（页面与它的测试文件放同一个功能目录，如 `pages/notes/NotesPage.tsx` + `pages/notes/NotesPage.test.tsx`） |
 | 跨端共享类型 | `src/shared/<功能>/` |
 | 数据表与迁移 | `src/database/` |
-| 插件系统（清单、进程启停、预览、SDK） | `src/main/core/plugin/`（按模块分子目录：`runtime/` `permissions/` `dependencies/` `market/` `migration/` `manifest/` `sdk/`）、`src/main/handlers/plugin/`、`src/main/core/window/plugin/`、`src/shared/plugin/`、`src/renderer/pages/plugin/` |
+| 插件系统（清单、进程启停、页面、SDK） | `src/main/core/plugin/`（组合根 `pluginHost.ts` + 按模块分子目录：`catalog/` `runtime/` `surface/` `permissions/` `dependencies/` `market/` `migration/` `manifest/` `sdk/`）、`src/main/handlers/plugin/`（`catalog/` `runtime/` `surface/` `dialog/`）、`src/main/core/window/plugin/`、`src/shared/plugin/`、`src/renderer/pages/plugin/`（`home/` `surface/` `runtime/` `manifest/` `market/` `hooks/`） |
 | AI 功能域（对话、Agent、记忆、提示词、工具调用、向量库） | `src/main/core/ai/`（平铺的 `aiService.ts` / `providers.ts` / `toolContext.ts` 等 + `memory/` `observability/` `prompts/` `runtime/` `skills/` `tools/` 子目录）、`src/main/handlers/ai/`、`src/shared/ai/`、`src/renderer/pages/ai/`（渲染层 AI 界面：浮窗助手、桌宠、对话面板） | 主进程 AI 域各功能目录的测试文件放进该目录自己的 `test/` 子目录，不平铺（如 `core/ai/mcp/toolName.ts` + `core/ai/mcp/test/toolName.test.ts`） |
 | AI 工具接入代码托管平台（GitLab / GitHub） | `src/main/core/ai/tools/<平台>/`（按模块分子目录：`api/` `runtime/` `schemas/` `tools/` `utils/`），平台之间不互拷：纯逻辑共用件放 `src/main/core/ai/tools/shared/`（`cursor.ts` 翻页句柄、`tokens.ts` 体积估算、`list.ts` 列表分页、`qnoteOverflow.ts` 溢出落盘、`redact.ts` 令牌脱敏）。一个平台要接的落点一共九处：`tools/<平台>/index.ts`（工具清单）、`tools/catalog.ts`（META 分组 + 目录条目）、`tools/registry.ts`（按配置挂载）、`tools/index.ts`（导出）、`runtime/configStore.ts`（配置存 settings 表）、`handlers/ai/toolHandlers.ts`（配置 IPC + 未配置标记）、`main/preload.ts` + `renderer/electron.d.ts`（IPC 绑定）、`main/index.ts`（初始化配置存储）、`renderer/pages/skills/<平台>ConfigButton.tsx`（设置页按钮），另加 `core/ai/prompts/agentSystem.ts` 的工具说明段 |
-| 清单命令的风险分析（市场来源插件的启动确认） | `src/shared/plugin/permissions/pluginRisk.ts`（纯函数）、`src/main/core/plugin/runtime/pluginManager.ts`（`checkStartConfirmation` / `confirmStart`）、`src/renderer/pages/plugin/runtime/StartConfirmDialog.tsx` |
+| 清单命令的风险分析（市场来源插件的启动确认） | `src/shared/plugin/permissions/pluginRisk.ts`（纯函数）、`src/main/core/plugin/runtime/pluginRuntime.ts`（`checkStartConfirmation` / `confirmStart`）、`src/renderer/pages/plugin/runtime/StartConfirmDialog.tsx` |
 | 插件声明式权限的判定 | `src/main/core/plugin/permissions/capabilities.ts`（`checkCapability`）、`src/shared/plugin/manifest/pluginManifest.ts`（清单校验） |
 | 插件 SDK 通道与宿主 API | `src/main/core/plugin/sdk/rpcServer.ts`（传输）、`src/main/core/plugin/sdk/hostApi.ts`（API 面）、`resources/plugin-sdk/`（插件侧 SDK）、`src/shared/plugin/sdk/protocol.ts`（协议） |
 | 通用面板件（可折叠侧栏、拖拽分割线、宽度偏好） | `src/renderer/components/panel/`、`src/renderer/hooks/panel/usePanelWidth.ts`、`src/renderer/hooks/panel/useCoalescedStorage.ts`（合并写盘：拖拽时别每帧同步写 localStorage） |
@@ -371,7 +371,7 @@ The string is missing the terminator: ".
   - `plugin` 表有 `origin`（`local` / `market`）与
     `confirmed_manifest_hash` 两列，**后者存的是清单内容的哈希** ——
     清单改了就对不上，确认框会再弹一次
-  - 判定逻辑在 `PluginManager.checkStartConfirmation` ——
+  - 判定逻辑在 `PluginRuntime.checkStartConfirmation`（`core/plugin/runtime/pluginRuntime.ts`）——
     **单独成方法是为了能脱离 spawn 来测**，别为了省事把它塞回 startPlugin
   - 风险分析在 `src/shared/plugin/permissions/pluginRisk.ts`（纯函数）。它**不是安全边界** ——
     关键词匹配挡不住刻意伪装，真正的防线是「来源标记 + 运行前确认」
@@ -405,12 +405,13 @@ The string is missing the terminator: ".
 - **拖拽分割线是 flex 子节点**：`PanelResizer` 真实占位，不叠在侧栏边缘。
 
 - **插件目录按功能模块分子目录**：同一层的插件文件按模块归到子目录，跨层用
-  同一套模块名（`manifest` / `runtime` / `permissions` / `dependencies` / `sdk` /
-  `market` / `migration` / `dialog`）—— 共享层 `src/shared/plugin/<模块>/`、
-  主进程 `src/main/core/plugin/<模块>/`、IPC `src/main/handlers/plugin/<模块>/`、
-  渲染层 `src/renderer/pages/plugin/<模块>/`。**别再把同域文件平铺在一个目录里**。
-  入口文件（路由页 `pages/plugin/PluginsPage.tsx`、模块主控
-  `core/plugin/runtime/pluginManager.ts`）留在功能目录根，其余下沉到子目录。
+  同一套模块名（`catalog` / `manifest` / `runtime` / `surface` / `permissions` /
+  `dependencies` / `sdk` / `market` / `migration` / `dialog`）—— 共享层
+  `src/shared/plugin/<模块>/`、主进程 `src/main/core/plugin/<模块>/`、
+  IPC `src/main/handlers/plugin/<模块>/`、渲染层 `src/renderer/pages/plugin/<模块>/`。
+  **别再把同域文件平铺在一个目录里**。入口文件（路由页
+  `pages/plugin/PluginsPage.tsx`、组合根 `core/plugin/pluginHost.ts`）留在功能目录根，
+  其余下沉到子目录。
 - **授权粒度落在 `plugin_grant` 表**：清单声明的权限拆成一项一项（读笔记 / 写笔记 /
   读待办 …），`plugin_grant` 存 `plugin_id` + `capability` + `granted`。
   设置页能逐项撤销，**撤销后下一次调用立刻失败**（不用重启插件）。
@@ -431,6 +432,27 @@ The string is missing the terminator: ".
   `127.0.0.1:7799` 放行**。
 - **迁移脚本能单独跑**：`pnpm run migrate:plugins`（先 `build:main`，
   支持 `--user-data <dir>`），幂等，老 `qnote.json` 不删不改。
+- **分四层，组合根只有一个**：`catalog/`（已安装的包与清单读写）、`runtime/`（就绪判定、
+  端口分配、容量与休眠、命令表）、`surface/`（页面视图）、`sdk/`（宿主 API 与通道）；
+  `core/plugin/pluginHost.ts` 把它们装起来，IPC 按
+  `handlers/plugin/{catalog,runtime,surface,dialog}` 拆。**别往组合根里塞业务逻辑**，
+  也别让下层反向依赖上层。
+- **清单状态与运行状态分开**：`PluginRecord.manifestStatus`（ready / missing-manifest /
+  invalid-manifest / incompatible）说的是「清单能不能用」，`PluginRuntimeState.state`
+  （stopped / starting / ready / stopping / failed / sleeping）说的是「进程现在怎样」。
+  别再用一个 `status` 混着表达。
+- **「打开」是动作，不是选中态**：`plugin:surface-open` 把页面设成当前页并**按需启动**，
+  返回 `pending` 或 `needsConfirmation`；进程就绪后主进程自己加载页面并发
+  `plugin:surface-loaded` —— 这就是「启动后不用手动刷新」。渲染层只报矩形与可见性，
+  **不要自己再调一次加载**。
+- **预览四选一**：`port` / `host-port` / `url` / `path`。`host-port` 由宿主分配空闲端口，
+  分配结果持久化在 `plugin.assigned_port`，启动时注入 `QNOTE_PORT` 与
+  `QNOTE_HOST=127.0.0.1`；已有的 `port` / `url` / `path` 清单零改动。
+- **运行容量与休眠**：同时运行的实例数按本机内存分档（3 / 6 / 10）；超限时回收
+  **最久未用且不是当前查看**的 `ready` 实例（落 `sleeping`），后台闲置 30 分钟自动休眠，
+  没有候选就拒绝启动并提示。
+- **选中只由 URL 决定**：`/plugins` 是卡片首页，**不默认选中任何插件**；
+  `/plugins?plugin=<id>` 才是应用视图。导入与市场导入后**只弹提示、不自动打开**。
 
 ### 6.5 灵动岛
 
