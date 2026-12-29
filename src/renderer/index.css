@@ -206,21 +206,10 @@
   50% { opacity: 1; transform: scale(1.08); }
 }
 
-.pixel-pet {
-  image-rendering: pixelated;
-  image-rendering: crisp-edges;
-  vertical-align: middle;
-}
-
 .pixel-pet-action {
-  transition: transform 200ms ease-out;
   cursor: grab;
 }
-.pixel-pet-action:hover {
-  transform: translateY(-2px);
-}
 .pixel-pet-action:active {
-  transform: translateY(0);
   cursor: grabbing;
 }
 

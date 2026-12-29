@@ -10,6 +10,7 @@ interface PetSpeechBubbleProps {
   level: number;
   onDismiss: () => void;
   tailOffset?: number;
+  below?: boolean;
   className?: string;
 }
 
@@ -21,6 +22,7 @@ export function PetSpeechBubble({
   level,
   onDismiss,
   tailOffset = DEFAULT_TAIL_OFFSET,
+  below = false,
   className,
 }: PetSpeechBubbleProps) {
   const isBusy =
@@ -44,7 +46,10 @@ export function PetSpeechBubble({
 }
       <span
         aria-hidden
-        className="absolute -bottom-1.5 h-3 w-3 rotate-45 border-b border-r border-border/70 bg-card"
+        className={cn(
+          "absolute h-3 w-3 rotate-45 border-border/70 bg-card",
+          below ? "-top-1.5 border-t border-l" : "-bottom-1.5 border-b border-r"
+        )}
         style={{ right: `${tailOffset}px` }}
       />
 

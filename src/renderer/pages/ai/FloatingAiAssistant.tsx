@@ -14,6 +14,7 @@ import { toast } from "@/hooks/ui/use-toast";
 import { AiChatPanel } from "./AiChatPanel";
 import { AiChatSessionsPanel } from "./AiChatSessionsPanel";
 import { PixelPet } from "./PixelPet";
+import { petDock } from "./petDock";
 import { PetSpeechBubble, BUBBLE_WIDTH } from "./PetSpeechBubble";
 import { cn } from "@/lib/utils";
 
@@ -25,6 +26,14 @@ const PANEL_EDGE_GAP = 16;
 const BALL_SIZE = 64;
 const TITLE_BAR_HEIGHT = 40;
 const DRAG_THRESHOLD_PX = 3;
+const PET_SNAP_DISTANCE = 8;
+
+function petLimits() {
+  return {
+    right: Math.max(0, window.innerWidth - BALL_SIZE),
+    bottom: Math.max(0, window.innerHeight - BALL_SIZE - TITLE_BAR_HEIGHT),
+  };
+}
 
 interface PanelPosition {
   right: number;
@@ -256,7 +265,7 @@ export function FloatingAiAssistant() {
               )
             );
           } else {
-            setPosition(state.position);
+            setPosition(petDock(state.position, petLimits()).position);
           }
         }
         if (typeof state.expanded === "boolean") setExpanded(state.expanded);
@@ -274,7 +283,7 @@ export function FloatingAiAssistant() {
   useEffect(() => {
     const offPos = window.electron.onFloatingAiPositionUpdated((p) => {
       if (isInteractingRef.current) return;
-      setPosition(p);
+      setPosition(expanded ? p : petDock(p, petLimits()).position);
       if (expanded) {
         const panelRight = window.innerWidth - p.right;
         const ballRight =
@@ -328,11 +337,16 @@ export function FloatingAiAssistant() {
   }, [expanded, stateReady, syncExpandedToMain]);
 
   useEffect(() => {
+    let previousLimits = petLimits();
     const handleResize = () => {
       if (!expanded) {
-        setPosition((prev) =>
-          clampPosition(prev, BALL_SIZE, BALL_SIZE)
-        );
+        const oldLimits = previousLimits;
+        const limits = petLimits();
+        previousLimits = limits;
+        setPosition((prev) => petDock({
+          right: prev.right === oldLimits.right ? limits.right : prev.right,
+          bottom: prev.bottom === oldLimits.bottom ? limits.bottom : prev.bottom,
+        }, limits).position);
         return;
       }
       const panelRight = window.innerWidth - position.right;
@@ -367,19 +381,11 @@ export function FloatingAiAssistant() {
       if (Math.abs(dx) > DRAG_THRESHOLD_PX || Math.abs(dy) > DRAG_THRESHOLD_PX) {
         start.moved = true;
       }
-      const w = expanded ? panelSize.width : BALL_SIZE;
-      const h = expanded ? panelSize.height : BALL_SIZE;
-      const rawRight = start.right - dx;
-      const rawBottom = start.bottom - dy;
-      const maxRight = Math.max(0, window.innerWidth - w);
-      const maxBottom = Math.max(
-        0,
-        window.innerHeight - h - TITLE_BAR_HEIGHT
-      );
-      const next: PanelPosition = {
-        right: Math.min(Math.max(0, rawRight), maxRight),
-        bottom: Math.min(Math.max(0, rawBottom), maxBottom),
-      };
+      if (!start.moved) return;
+      const raw = { right: start.right - dx, bottom: start.bottom - dy };
+      const next = expanded
+        ? clampPosition(raw, panelSize.width, panelSize.height)
+        : petDock(raw, petLimits(), PET_SNAP_DISTANCE).position;
       setPosition(next);
       syncPositionToMain(next);
     };
@@ -571,6 +577,8 @@ export function FloatingAiAssistant() {
     [handleExpand]
   );
 
+  const dockEdge = expanded ? undefined : petDock(position, petLimits()).edge;
+  const bubbleBelow = petLimits().bottom - position.bottom < position.bottom;
   const bubbleStyle = useMemo(() => {
     const containerHeight = expanded ? panelSize.height : BALL_SIZE;
     const maxWidth = Math.max(
@@ -701,10 +709,9 @@ export function FloatingAiAssistant() {
                   )}
                   style={{ width: BALL_SIZE, height: BALL_SIZE }}
                   aria-label="展开 AI 助手">
-                  {
-}
                   <PixelPet
-                    anim={isDragging ? "drag" : ai.aiLoading ? "thinking" : "idle"}
+                    edge={dockEdge}
+                    anim={isDragging && !dockEdge ? "drag" : ai.petBubble?.phase ?? (ai.aiLoading ? "thinking" : "idle")}
                   />
                 </button>
               </TooltipTrigger>
@@ -723,7 +730,8 @@ export function FloatingAiAssistant() {
           className="fixed z-40"
           style={{
             right: `${bubbleStyle.right}px`,
-            bottom: `${bubbleStyle.bottom}px`,
+            bottom: bubbleBelow ? undefined : bubbleStyle.bottom,
+            top: bubbleBelow ? window.innerHeight - position.bottom + BUBBLE_GAP : undefined,
             width: `${bubbleStyle.width}px`,
           }}>
           <PetSpeechBubble
@@ -731,6 +739,7 @@ export function FloatingAiAssistant() {
             level={voice.level}
             onDismiss={ai.dismissPetBubble}
             tailOffset={bubbleStyle.tailOffset}
+            below={bubbleBelow}
           />
         </div>
       )}
