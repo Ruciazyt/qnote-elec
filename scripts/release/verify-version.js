@@ -13,7 +13,7 @@ const GIT = resolveExe('git');
 
 const VERSION_PATTERN = /^\d+\.\d+\.\d+$/;
 
-const RELEASE_LINE = { major: 2, minor: 3 };
+const RELEASE_LINE = { major: 3, minor: 0 };
 
 function readVersion() {
   const pkgPath = path.join(ROOT, 'package.json');
